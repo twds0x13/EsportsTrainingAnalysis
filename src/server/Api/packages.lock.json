@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "Npgsql": {
+        "type": "Transitive",
+        "resolved": "10.0.3",
+        "contentHash": "7nb5YzXuvWWJxB0J8DiyL3we+X4FOctZrt0fIBnucOIaIevFEEwGQVZKtiu9olXdlNAK1eNgqSral6r/jlhI4w=="
+      },
+      "esportstraining.application": {
+        "type": "Project",
+        "dependencies": {
+          "EsportsTraining.Domain": "[1.0.0, )"
+        }
+      },
+      "esportstraining.domain": {
+        "type": "Project"
+      },
+      "esportstraining.infrastructure": {
+        "type": "Project",
+        "dependencies": {
+          "EsportsTraining.Application": "[1.0.0, )",
+          "EsportsTraining.Domain": "[1.0.0, )",
+          "Npgsql": "[10.0.3, )"
+        }
+      }
+    }
+  }
+}

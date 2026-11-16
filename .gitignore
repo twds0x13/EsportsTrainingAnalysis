@@ -84,6 +84,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+/.local-certs/
 **/appsettings.Local.json
 **/appsettings.*.Local.json
 **/secrets.json

@@ -26,12 +26,12 @@
 
 工作流位于 `.github/workflows/`：
 
-- PR 指向 `dev` 或 `main` 时，以及向这两个分支 push 时，运行发布配置语法检查。
+- 任意分支 push 或面向任意分支的 PR 都运行发布配置检查、.NET 10 锁定还原与构建，并在 Linux runner 使用 PostgreSQL 18 和临时 TLS 证书执行 HTTPS liveness/readiness 检查。
 - 只有 push 到 `main` 且检查成功后，才运行 semantic-release。
 - semantic-release 仅监视 `main`，使用 `v<版本号>` 标签格式，根据提交信息生成版本并创建 GitHub Release。
 - 发布任务使用仓库内锁定的 Node.js 依赖和 GitHub Actions 内置 `GITHUB_TOKEN`，不发布 npm 包。
 
-当前项目尚未创建 Unity 或 .NET 测试工程，因此工作流现阶段只验证发布配置。创建客户端、服务端和集成测试后，应将相应构建与测试加入验证 job，并保持发布 job 依赖全部必需检查。
+当前项目尚未创建 Unity 客户端或服务端测试工程。工作流现阶段验证发布配置、构建服务端并执行启动冒烟检查；测试工程建立后，应将相应测试加入验证 job，并保持发布 job 依赖全部必需检查。
 
 ## 启用条件
 

@@ -3,12 +3,8 @@ name: Quality and Release
 on:
   push:
     branches:
-      - dev
-      - main
-  pull_request:
-    branches:
-      - dev
-      - main
+      - '**'
+  pull_request: {}
 
 permissions:
   contents: read
@@ -17,6 +13,20 @@ jobs:
   verify-release-config:
     name: Verify release configuration
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: esports_training_ci
+          POSTGRES_USER: esports_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esports_ci -d esports_training_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -31,6 +41,85 @@ jobs:
 
       - name: Check release configuration syntax
         run: npm run check:release-config
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore locked server dependencies
+        run: dotnet restore src/server/EsportsTraining.sln --locked-mode
+
+      - name: Build server solution
+        run: dotnet build src/server/EsportsTraining.sln --configuration Release --no-restore
+
+      - name: Create ephemeral HTTPS certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert_dir="$RUNNER_TEMP/https"
+          mkdir -p "$cert_dir"
+          cert_password="$(openssl rand -hex 24)"
+          openssl req -x509 -nodes -newkey rsa:2048 \
+            -keyout "$cert_dir/localhost.key" \
+            -out "$cert_dir/localhost.crt" \
+            -days 1 \
+            -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          openssl pkcs12 -export \
+            -out "$cert_dir/localhost.pfx" \
+            -inkey "$cert_dir/localhost.key" \
+            -in "$cert_dir/localhost.crt" \
+            -passout "pass:$cert_password"
+          echo "HTTPS_CERT_PASSWORD=$cert_password" >> "$GITHUB_ENV"
+          echo "HTTPS_CERT_DIR=$cert_dir" >> "$GITHUB_ENV"
+
+      - name: Start API over HTTPS and verify database readiness
+        shell: bash
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: https://127.0.0.1:5080
+          ASPNETCORE_Kestrel__Certificates__Default__Path: ${{ runner.temp }}/https/localhost.pfx
+          ConnectionStrings__PostgreSQL: Host=127.0.0.1;Port=5432;Database=esports_training_ci;Username=esports_ci;Password=ci-only-password
+        run: |
+          set -euo pipefail
+          export ASPNETCORE_Kestrel__Certificates__Default__Password="$HTTPS_CERT_PASSWORD"
+          dotnet run --project src/server/Api/EsportsTraining.Api.csproj \
+            --configuration Release --no-build --no-launch-profile \
+            > "$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in {1..20}; do
+            if curl --fail --silent --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+              https://127.0.0.1:5080/health/ready > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/api.log"
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/health/live
+          curl --fail --silent --show-error --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/health/ready
+
+          if curl --fail --silent --max-time 2 http://127.0.0.1:5080/health/live; then
+            echo "The API unexpectedly accepted plaintext HTTP." >&2
+            exit 1
+          fi
+
+          if ! grep -q 'Now listening on: https://127.0.0.1:5080' "$RUNNER_TEMP/api.log"; then
+            cat "$RUNNER_TEMP/api.log"
+            echo "The API did not start on the expected HTTPS endpoint." >&2
+            exit 1
+          fi
 
   release:
     name: Publish GitHub release

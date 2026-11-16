@@ -1,0 +1,24 @@
+using EsportsTraining.Infrastructure.Health;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+
+namespace EsportsTraining.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("PostgreSQL")
+            ?? throw new InvalidOperationException(
+                "Connection string 'PostgreSQL' is not configured.");
+
+        services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+        services.AddHealthChecks()
+            .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: new[] { "ready" });
+
+        return services;
+    }
+}

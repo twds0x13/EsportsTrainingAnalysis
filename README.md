@@ -5,8 +5,8 @@
 ## 技术方案
 
 - 客户端：Unity 2022.3.62f3 + C#。
-- 服务端 API：ASP.NET Core，参阅 [Microsoft Learn 官方文档](https://learn.microsoft.com/aspnet/core/)。
-- 关系型数据存储：PostgreSQL，参阅[官方文档](https://www.postgresql.org/docs/)与[项目介绍](https://www.postgresql.org/about/)。
+- 服务端 API：ASP.NET Core 10 / .NET 10 LTS，参阅 [Microsoft Learn 官方文档](https://learn.microsoft.com/aspnet/core/?view=aspnetcore-10.0)。
+- 关系型数据存储：PostgreSQL 18，参阅[官方文档](https://www.postgresql.org/docs/18/)与[项目介绍](https://www.postgresql.org/about/)。
 - 共享目录：仅保存跨端通信契约。
 
 ## 目录
@@ -24,9 +24,19 @@ tools/          开发辅助工具
 memory/         需求与项目质量规范
 ```
 
-Unity 客户端工程已初始化。ASP.NET Core 与 PostgreSQL 的目标版本及服务端项目文件将在服务端工程初始化前确定。
+Unity 客户端限定使用不高于 C# 9.0 的语言特性。服务端目标框架为 `net10.0`，数据库主版本为 PostgreSQL 18。
 
 分支、检查与 semantic-release 流程见 [`docs/release-process.md`](docs/release-process.md)。
+
+## 本地运行
+
+启动 PostgreSQL 与服务端 API：
+
+```powershell
+docker compose -f deploy/compose.yaml up --build --detach
+```
+
+API 地址为 `https://localhost:5080`，不提供 HTTP 路径。`/health/live` 检查 API，`/health/ready` 检查 PostgreSQL 连通性。首次打开 Unity 项目后，执行 `Tools > Esports Training > Prepare Smoke Test Scene`，再点击 Play 按钮查看连接面板。完整步骤与停止方式见 [`deploy/README.md`](deploy/README.md)。
 
 ## 许可
 
