@@ -10,7 +10,7 @@
 .\tools\setup-local-https.ps1
 ```
 
-脚本信任 ASP.NET Core 开发证书，在 `.local-certs/localhost.pfx` 导出供 API 容器使用的私钥证书，在 `.local-certs/localhost.cer` 导出不含私钥的公开证书，并在被 Git 忽略的根目录 `.env` 中保存随机 PFX 密码。Windows 可能显示证书信任确认提示。PFX 私钥和密码不提交到仓库。
+脚本在当前用户证书库创建本地开发根 CA，并签发包含 `localhost`、`*.dev.localhost`、`*.dev.internal` 等 SAN 的服务器证书。`.local-certs/localhost.pfx` 供 API 容器使用；`.local-certs/local-root-ca.cer` 是局域网客户端需要信任的根 CA 公钥。`.env` 保存随机 PFX 密码。私钥不提交到仓库。
 
 ## 启动与检查
 
