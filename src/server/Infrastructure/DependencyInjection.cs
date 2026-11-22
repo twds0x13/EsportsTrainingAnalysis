@@ -1,4 +1,7 @@
 using EsportsTraining.Infrastructure.Health;
+using EsportsTraining.Application.Training;
+using EsportsTraining.Infrastructure.Database;
+using EsportsTraining.Infrastructure.Training;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -16,6 +19,10 @@ public static class DependencyInjection
                 "Connection string 'PostgreSQL' is not configured.");
 
         services.AddSingleton(NpgsqlDataSource.Create(connectionString));
+        services.AddSingleton<ITrainingConfigurationCatalog, ConfigurationCatalog>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<ITrainingSessionRepository, PostgreSqlTrainingSessionRepository>();
+        services.AddScoped<DatabaseInitializer>();
         services.AddHealthChecks()
             .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: new[] { "ready" });
 

@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Application\EsportsTraining.Application.csproj" />
     <ProjectReference Include="..\Infrastructure\EsportsTraining.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.3" />
   </ItemGroup>
 
   <PropertyGroup>

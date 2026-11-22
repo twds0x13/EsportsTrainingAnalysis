@@ -1,4 +1,7 @@
 using EsportsTraining.Infrastructure;
+using EsportsTraining.Application.Training;
+using EsportsTraining.Infrastructure.Database;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 
@@ -10,12 +13,56 @@ builder.Logging.AddConsole();
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddScoped<TrainingSessionService>();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+var authority = builder.Configuration["Authentication:Authority"];
+var audience = builder.Configuration["Authentication:Audience"];
+if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(audience))
+{
+    throw new InvalidOperationException(
+        "Authentication:Authority and Authentication:Audience must be configured for the external OIDC provider.");
+}
+if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri) ||
+    authorityUri.Scheme != Uri.UriSchemeHttps)
+{
+    throw new InvalidOperationException("Authentication:Authority must be an HTTPS URL.");
+}
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = authority;
+        options.Audience = audience;
+        options.RequireHttpsMetadata = true;
+        options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
+                {
+                    context.Fail("The access token must contain a subject claim.");
+                }
+
+                return Task.CompletedTask;
+            }
+        };
+    });
+builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var databaseInitializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+    await databaseInitializer.InitializeAsync(app.Lifetime.ApplicationStopping);
+}
+
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
