@@ -50,6 +50,11 @@ jobs:
       - name: Build server solution
         run: dotnet build src/server/EsportsTraining.sln --configuration Release --no-restore
 
+      - name: Run server and PostgreSQL integration tests
+        env:
+          ConnectionStrings__PostgreSQL: Host=127.0.0.1;Port=5432;Database=esports_training_ci;Username=esports_ci;Password=ci-only-password
+        run: dotnet test src/server/EsportsTraining.sln --configuration Release --no-build --no-restore
+
       - name: Create ephemeral HTTPS certificate
         shell: bash
         run: |
@@ -76,6 +81,8 @@ jobs:
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: https://127.0.0.1:5080
+          Authentication__Authority: https://identity.example.invalid
+          Authentication__Audience: esports-training-api
           ASPNETCORE_Kestrel__Certificates__Default__Path: ${{ runner.temp }}/https/localhost.pfx
           ConnectionStrings__PostgreSQL: Host=127.0.0.1;Port=5432;Database=esports_training_ci;Username=esports_ci;Password=ci-only-password
         run: |
@@ -106,6 +113,13 @@ jobs:
             https://127.0.0.1:5080/health/live
           curl --fail --silent --show-error --cacert "$HTTPS_CERT_DIR/localhost.crt" \
             https://127.0.0.1:5080/health/ready
+
+          if ! curl --silent --output /dev/null --write-out '%{http_code}' \
+            --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/api/v1/training-configs | grep -qx '401'; then
+            echo "The training API did not reject an unauthenticated request with HTTP 401." >&2
+            exit 1
+          fi
 
           if curl --fail --silent --max-time 2 http://127.0.0.1:5080/health/live; then
             echo "The API unexpectedly accepted plaintext HTTP." >&2

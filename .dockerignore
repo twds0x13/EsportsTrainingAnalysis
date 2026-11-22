@@ -13,5 +13,4 @@ src/client/UserSettings
 src/client/**
 docs
 memory
-tests
 tools
