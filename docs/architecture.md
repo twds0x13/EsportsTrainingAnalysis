@@ -26,7 +26,7 @@
 - 服务端不依赖 Unity 类型、场景对象或客户端程序集。
 - `shared/` 只承载跨端协议契约；训练和服务端业务规则分别归属各自模块。
 - 服务端初期按模块化单体组织。新增服务或基础设施以明确需求和可验证收益为依据。
-- API 和客户端连接统一使用 HTTPS；本地开发与 CI 使用受信任的临时开发证书，不提供 HTTP 降级路径。
+- 登录注册和 access token 签发由外部 OIDC/OAuth2 身份提供方承担；API 验证 JWT Bearer，以 subject claim 确定用户身份。
 - API 与客户端连接统一使用 HTTPS；本地开发和 CI 使用受信任的临时开发证书，不提供 HTTP 降级路径。
 - 服务端项目依赖方向为 `Api -> Application, Infrastructure`、`Application -> Domain`、`Infrastructure -> Application, Domain`。
 - 客户端 C# 语言特性上限为 9.0；共享代码需使用 Unity 2022.3 支持的语言与 API 子集。
@@ -35,7 +35,8 @@
 
 - Unity 工程已使用 `2022.3.62f3` 初始化。后续打开和修改客户端时使用该版本；升级版本应同步更新 `ProjectSettings/ProjectVersion.txt` 并验证项目。
 - 服务端以 .NET 10 LTS 为目标，数据库采用 PostgreSQL 18；部署和开发环境持续采用对应主版本的受支持补丁。
-- 数据库迁移在数据模型确定后加入；容器编排和 Linux HTTPS/PostgreSQL CI 链路已用于本地运行基线。
+- 服务端使用 Npgsql 参数化 SQL 与版本化 SQL migrations，不引入 ORM；容器编排和 Linux HTTPS/PostgreSQL CI 链路已用于本地运行基线。
+- 服务端领域单元测试与 PostgreSQL 集成测试纳入公共验证工作流；Unity 客户端测试工程仍待建立。
 
 ## 技术参考
 

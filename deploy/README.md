@@ -14,6 +14,8 @@
 
 `.local-certs/localhost.pfx` 供 API 容器使用；`.local-certs/localhost.cer` 是服务器公开证书；`.local-certs/local-root-ca.cer` 是需要手动信任的 CA 公钥。`.env` 保存随机 PFX 密码。私钥不提交到仓库，也不要将 PFX 发送给客户端。
 
+训练 API 需要外部 OIDC/OAuth2 身份提供方签发的 JWT Bearer access token。部署时设置 Authentication__Authority 和 Authentication__Audience 指向实际提供方；appsettings 中的 identity.example.invalid 是无效占位值。服务器不提供注册、密码认证或 token 签发。
+
 ### 手动信任根 CA（Windows）
 
 1. 双击 `.local-certs/local-root-ca.cer`，在“详细信息”中核对指纹与脚本输出一致。

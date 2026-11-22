@@ -33,7 +33,7 @@
 - semantic-release 仅监视 `main`，使用 `v<版本号>` 标签格式，根据提交信息生成版本并创建 GitHub Release。
 - 发布任务使用仓库内锁定的 Node.js 依赖和 GitHub Actions 内置 `GITHUB_TOKEN`，不发布 npm 包。
 
-当前项目尚未创建 Unity 客户端或服务端测试工程。工作流现阶段验证发布配置、构建服务端并执行启动冒烟检查；测试工程建立后，应将相应测试加入验证 job，并保持发布 job 依赖全部必需检查。
+服务端领域单元测试和 PostgreSQL 集成测试已加入公共验证工作流；Unity 客户端测试仍待测试工程实现后纳入。
 
 ## 启用条件
 
