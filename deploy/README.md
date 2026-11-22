@@ -4,13 +4,23 @@
 
 ## 初始化开发证书
 
-在仓库根目录的 PowerShell 中运行一次：
+在仓库根目录的 PowerShell 中运行：
 
 ```powershell
 .\tools\setup-local-https.ps1
 ```
 
-脚本在当前用户证书库创建本地开发根 CA，并签发包含 `localhost`、`*.dev.localhost`、`*.dev.internal` 等 SAN 的服务器证书。`.local-certs/localhost.pfx` 供 API 容器使用；`.local-certs/local-root-ca.cer` 是局域网客户端需要信任的根 CA 公钥。`.env` 保存随机 PFX 密码。私钥不提交到仓库。
+脚本每次都会在当前用户个人证书存储创建新的本地开发根 CA，并签发包含 `localhost`、`*.dev.localhost`、`*.dev.internal` 等 SAN 的服务器证书。它会用刚生成的根 CA 执行自定义根信任链验证，但不会自动修改 Windows 受信任根存储。验证成功后，先按下方步骤手动导入 `.local-certs/local-root-ca.cer`，再启动 API。
+
+`.local-certs/localhost.pfx` 供 API 容器使用；`.local-certs/localhost.cer` 是服务器公开证书；`.local-certs/local-root-ca.cer` 是需要手动信任的 CA 公钥。`.env` 保存随机 PFX 密码。私钥不提交到仓库，也不要将 PFX 发送给客户端。
+
+### 手动信任根 CA（Windows）
+
+1. 双击 `.local-certs/local-root-ca.cer`，在“详细信息”中核对指纹与脚本输出一致。
+2. 选择“安装证书”，存储位置选“当前用户”。
+3. 选择“将所有的证书都放入下列存储”，浏览并明确选择“受信任的根证书颁发机构”。
+4. 核对向导摘要后完成导入；不要选择“本地计算机”，也不要导入 `localhost.pfx`。
+5. 可运行 `certmgr.msc`，在“当前用户 → 受信任的根证书颁发机构 → 证书”确认根证书已出现。
 
 ## 启动与检查
 
@@ -35,7 +45,7 @@ docker compose --env-file .env -f deploy/compose.yaml up --detach
 
 ## 局域网设备
 
-`localhost` 只指向运行 Unity 的设备自身。让其他设备访问开发机时，将 `API_BIND_ADDRESS=0.0.0.0` 加入本地 `.env`，配置局域网 DNS/hosts 名称（例如 `training.dev.internal`）指向开发机，并在 Unity 场景的 `ConnectionStatusPanel` Inspector 中把 readiness URL 改为 `https://training.dev.internal:5080/health/ready`。`.NET 10` 开发证书包含 `*.dev.internal` SAN；将 `.local-certs/localhost.cer` 导入每台客户端的受信任根证书存储，并按实际需要配置 Windows 防火墙入站规则。只复制 `.cer` 公开证书，私钥 PFX 只留在服务端主机。
+`localhost` 只指向运行 Unity 的设备自身。让其他设备访问开发机时，将 `API_BIND_ADDRESS=0.0.0.0` 加入本地 `.env`，配置局域网 DNS/hosts 名称（例如 `training.dev.internal`）指向开发机，并在 Unity 场景的 `ConnectionStatusPanel` Inspector 中把 readiness URL 改为 `https://training.dev.internal:5080/health/ready`。服务器证书 SAN 包含 `*.dev.internal`；将 `.local-certs/local-root-ca.cer` 通过可信渠道复制并手动导入每台客户端的受信任根证书存储，再按实际需要配置 Windows 防火墙入站规则。只复制根 CA 的 `.cer` 公开证书，私钥和服务器 PFX 只留在服务端主机。
 
 ## 停止
 
