@@ -1,17 +1,14 @@
-name: Quality and Release
+name: Reusable validation
 
 on:
-  push:
-    branches:
-      - '**'
-  pull_request: {}
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  verify-release-config:
-    name: Verify release configuration
+  verify:
+    name: Verify release configuration and server
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -120,31 +117,3 @@ jobs:
             echo "The API did not start on the expected HTTPS endpoint." >&2
             exit 1
           fi
-
-  release:
-    name: Publish GitHub release
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify-release-config
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-    steps:
-      - name: Check out full history
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Install locked dependencies
-        run: npm ci
-
-      - name: Run semantic-release
-        run: npx semantic-release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

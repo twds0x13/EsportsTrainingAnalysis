@@ -24,10 +24,12 @@
 
 ## GitHub Actions
 
-工作流位于 `.github/workflows/`：
+工作流位于 `.github/workflows/`，公共检查集中在 `validate.yml`：
 
-- 任意分支 push 或面向任意分支的 PR 都运行发布配置检查、.NET 10 锁定还原与构建，并在 Linux runner 使用 PostgreSQL 18 和临时 TLS 证书执行 HTTPS liveness/readiness 检查。
-- 只有 push 到 `main` 且检查成功后，才运行 semantic-release。
+- `branch-validation.yml` 对非 `main` 分支的 push 和目标分支不是 `main` 的 PR 自动运行，并提供 `workflow_dispatch` 手动触发。
+- `main-release.yml` 对目标为 `main` 的 PR 和 `main` push 运行同一公共检查；只有检查成功后的 `main` push 才会运行 semantic-release。
+- 手动运行分支验证只调用公共检查，不触发发布。GitHub 要求含 `workflow_dispatch` 的工作流位于默认分支，且操作者具有仓库写权限；将这些工作流文件合入 `main` 后，可从 Actions 页面选择已包含该工作流的分支手动运行。
+- 公共检查包含发布配置检查、.NET 10 锁定还原与构建，以及 Linux runner 上使用 PostgreSQL 18 和临时 TLS 证书执行 HTTPS liveness/readiness 检查。
 - semantic-release 仅监视 `main`，使用 `v<版本号>` 标签格式，根据提交信息生成版本并创建 GitHub Release。
 - 发布任务使用仓库内锁定的 Node.js 依赖和 GitHub Actions 内置 `GITHUB_TOKEN`，不发布 npm 包。
 
