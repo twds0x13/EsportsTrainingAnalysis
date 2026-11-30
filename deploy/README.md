@@ -16,6 +16,8 @@
 
 训练 API 需要外部 OIDC/OAuth2 身份提供方签发的 JWT Bearer access token。部署时设置 Authentication__Authority 和 Authentication__Audience 指向实际提供方；appsettings 中的 identity.example.invalid 是无效占位值。服务器不提供注册、密码认证或 token 签发。
 
+本地学生项目联调使用 Keycloak 作为身份提供方。Keycloak 的容器启动、realm、用户、OIDC client、API audience 和临时 token 获取步骤见 [`docs/keycloak-local-development.md`](../docs/keycloak-local-development.md)。当前阶段客户端可以通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入手工取得的 access token；后续将改为 Authorization Code + PKCE。
+
 ### 手动信任根 CA（Windows）
 
 1. 双击 `.local-certs/local-root-ca.cer`，在“详细信息”中核对指纹与脚本输出一致。

@@ -27,6 +27,8 @@
 - `shared/` 只承载跨端协议契约；训练和服务端业务规则分别归属各自模块。
 - 服务端按模块化单体组织。新增服务或基础设施以明确需求和可验证收益为依据。
 - 登录注册和 access token 签发由外部 OIDC/OAuth2 身份提供方承担；API 验证 JWT Bearer，将已验证 token 的 `(iss, sub)` 唯一映射为内部账号 UUID；session owner 使用内部账号 ID，公开昵称单独保存。
+- 身份提供方采用标准 OIDC/OAuth2 边界。当前本地联调选择 Keycloak；实际业务部署可以继续使用 Keycloak，也可以替换为其他兼容 OIDC 的身份提供方。API 不依赖 Keycloak SDK，只依赖 issuer discovery、JWKS、audience、`iss` 和 `sub` 等标准协议内容。
+- 更换身份提供方会改变 issuer，不能仅修改 URL 后假定用户身份自动相同。现有账号以 `(issuer, subject)` 保存外部身份映射；切换前必须设计身份关联或迁移方案，内部 `accountId`、session 归属和历史数据应继续保持稳定。
 - API 与客户端连接统一使用 HTTPS；本地开发和 CI 使用受信任的临时开发证书，不提供 HTTP 降级路径。
 - 服务端项目依赖方向为 `Api -> Application, Infrastructure`、`Application -> Domain`、`Infrastructure -> Application, Domain`。
 - 客户端 C# 语言特性上限为 9.0；共享代码需使用 Unity 2022.3 支持的语言与 API 子集。
@@ -48,5 +50,6 @@
 
 ## 技术参考
 
-- Microsoft Learn：[ASP.NET Core 10 文档](https://learn.microsoft.com/aspnet/core/?view=aspnetcore-10.0)与[.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)，用于服务端 API 和生命周期参考。
+- Microsoft Learn：[ASP.NET Core 10 文档](https://learn.microsoft.com/aspnet/core/?view=aspnetcore-10.0)与[.NET 支持策略](https://dotnet.microsoft.com/en-us/platform/support/policy)，用于服务端 API 和生命周期参考。
+- Keycloak：[生产配置](https://www.keycloak.org/server/configuration-production)与[支持配置](https://www.keycloak.org/server/supported-configurations)，用于身份服务的生产部署边界参考。
 - PostgreSQL：[18 版官方文档](https://www.postgresql.org/docs/18/)、[版本支持策略](https://www.postgresql.org/support/versioning/)与[项目介绍](https://www.postgresql.org/about/)，用于数据库能力、配置和生命周期参考。

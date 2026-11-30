@@ -45,6 +45,8 @@ Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立
 
 默认 API 地址为 `https://localhost:5080`，可在设置弹窗修改并保存到 `Application.persistentDataPath/client-settings.json`。`/health/ready` 由当前 API 检查 PostgreSQL；客户端不直接连接数据库。训练配置端点要求有效 JWT，联调 token 可通过启动 Unity 进程前设置环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入，不会写入设置或 session 文件。当前 API 不可用、证书错误、401 和空配置分别在界面显示。
 
+本地身份认证联调使用 Keycloak。Keycloak 的安装、用户和 client 配置，以及当前阶段手工获取 token 的步骤见 [`docs/keycloak-local-development.md`](../../docs/keycloak-local-development.md)。客户端支持通过系统浏览器执行 Authorization Code + PKCE；默认使用 `http://127.0.0.1:49152/callback/` 接收回调。`ESPORTS_TRAINING_ACCESS_TOKEN` 仍可作为开发备用入口，Unity 不直接收集用户密码。
+
 首次运行按 [`deploy/README.md`](../../deploy/README.md) 初始化并信任开发证书；局域网设备需配置可匹配证书 SAN 的 URL，并信任开发证书。
 
 训练规则和指标计算应保持可独立测试，避免与特定场景或 UI 紧密耦合。

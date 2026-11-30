@@ -28,7 +28,7 @@ Unity 客户端限定使用不高于 C# 9.0 的语言特性。服务端目标框
 
 ## 当前实现与文档入口
 
-服务端已实现账号映射与资料、session、连接日志、成绩保存、个人历史、独立 JSON 配置加载和全局排行榜。Unity 客户端目前提供启动场景和服务连接面板，训练与业务界面尚未实现。正式标准参数尚未发布，实际 OIDC 身份提供方尚待配置及联调。
+服务端已实现账号映射与资料、session、连接日志、成绩保存、个人历史、独立 JSON 配置加载和全局排行榜。Unity 客户端目前提供启动场景和服务连接面板，训练与业务界面尚未实现。正式标准参数尚未发布；本地身份联调选择 Keycloak，服务端保持对标准 OIDC/OAuth2 提供方的可替换边界。
 
 - [架构与依赖边界](docs/architecture.md)
 - [客户端实现草稿](docs/client-implementation-draft.md)
@@ -36,6 +36,7 @@ Unity 客户端限定使用不高于 C# 9.0 的语言特性。服务端目标框
 - [训练 session 与个人历史 API](docs/training-sessions-api.md)
 - [成绩汇总与全局排行榜](docs/training-metrics-and-leaderboards.md)
 - [标准配置文件](docs/training-configuration-files.md)
+- [Keycloak 本地身份认证](docs/keycloak-local-development.md)
 - [本地 HTTPS 部署](deploy/README.md)
 - [测试运行](tests/README.md)
 - [分支、检查与发布](docs/release-process.md)
