@@ -62,6 +62,9 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+// Reject missing or invalid catalogs before database migrations or accepting requests.
+_ = app.Services.GetRequiredService<ITrainingConfigurationCatalog>();
+
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var databaseInitializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();

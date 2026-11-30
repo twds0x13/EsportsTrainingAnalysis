@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Training configuration catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "configurations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exerciseType",
+          "version",
+          "endConditionType",
+          "value",
+          "snapshot"
+        ],
+        "properties": {
+          "exerciseType": {
+            "enum": [
+              "FixedTarget",
+              "MovingTarget",
+              "ReactionTarget"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^\\S(?:[\\s\\S]*\\S)?$"
+          },
+          "endConditionType": {
+            "enum": [
+              "Countdown",
+              "TargetCount"
+            ]
+          },
+          "value": {
+            "type": "integer"
+          },
+          "snapshot": {
+            "type": "object"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "endConditionType": {
+                  "const": "Countdown"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "minimum": 30,
+                  "maximum": 300
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "endConditionType": {
+                  "const": "TargetCount"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "minimum": 20,
+                  "maximum": 1000
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

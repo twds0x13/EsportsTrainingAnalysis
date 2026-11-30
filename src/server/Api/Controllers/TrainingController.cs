@@ -155,6 +155,10 @@ public sealed class TrainingController : ControllerBase
     {
         try
         {
+            if (!string.Equals(request.ProtocolVersion, "1", StringComparison.Ordinal))
+            {
+                return BadRequest(Problem("Unsupported result protocol version; expected '1'."));
+            }
             var ownerId = await GetOwnerIdAsync(cancellationToken);
             var pendingEvents = request.ConnectivityEvents.Select(item => new ConnectivityLogEvent(
                 item.EventId,
@@ -380,7 +384,17 @@ public sealed record SessionHistoryResponse(
     long? ActiveDurationMs,
     long? ValidClickCount,
     long? InvalidClickCount,
-    IReadOnlyDictionary<string, decimal>? ExerciseMetrics);
+    IReadOnlyDictionary<string, decimal>? ExerciseMetrics)
+{
+    public long? TotalClickCount => ValidClickCount is { } valid && InvalidClickCount is { } invalid
+        ? checked(valid + invalid) : null;
+    public decimal? AllClicksPerMinute => ActiveDurationMs is null ? null : ActiveDurationMs == 0 ? 0m
+        : TotalClickCount * 60000m / ActiveDurationMs;
+    public decimal? ValidClicksPerMinute => ActiveDurationMs is null ? null : ActiveDurationMs == 0 ? 0m
+        : ValidClickCount * 60000m / ActiveDurationMs;
+    public decimal? ValidClickRate => TotalClickCount is null ? null : TotalClickCount == 0 ? 0m
+        : ValidClickCount / (decimal?)TotalClickCount;
+}
 
 public sealed record SessionHistoryPage(
     IReadOnlyList<SessionHistoryResponse> Items,

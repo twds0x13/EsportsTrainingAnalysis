@@ -36,6 +36,10 @@ services:
       - "${API_BIND_ADDRESS:-127.0.0.1}:5080:8443"
     volumes:
       - type: bind
+        source: ../src/server/Api/TrainingConfigurations
+        target: /app/TrainingConfigurations
+        read_only: true
+      - type: bind
         source: ../.local-certs/localhost.pfx
         target: /https/localhost.pfx
         read_only: true

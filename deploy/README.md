@@ -60,3 +60,7 @@ docker compose --env-file .env -f deploy/compose.yaml down
 ## 已有 session 的账号迁移
 
 启动新版 API 前检查数据库是否已有 session。`003_add_accounts.sql` 会保留数据、连接日志及原有请求重试语义，并将 owner 迁移为内部账号 UUID。库中已有 session 时，在本地 `.env` 设置 `LEGACY_IDENTITY_ISSUER` 为旧 access token 的准确 `iss`；空库无需此设置。旧 schema 未保存 issuer，因此不能从 Authority 地址自动推断。缺少必要配置时，启动会报错并回滚 migration；确认 issuer 后重新启动即可。整个过程保留 PostgreSQL volume，不使用 `down -v`。
+
+## 独立标准配置
+
+Compose 将 `src/server/Api/TrainingConfigurations/` 只读挂载至 API 容器。可以在宿主机增改多份 JSON 文件，完成后执行 `docker compose --env-file .env -f deploy/compose.yaml restart api`；配置修改不需要重新编译或构建镜像。任一文件校验失败会阻止 API 启动。文件格式、版本保留与路径配置见 `docs/training-configuration-files.md`。首次接入这份 Compose 挂载时需重建 API 容器以应用挂载设置；后续内容更新只需重启。

@@ -213,6 +213,8 @@ public sealed class TrainingSession
                 nameof(result));
         }
 
+        ExerciseMetricContract.Validate(ExerciseType, result.Metrics);
+
         var invalidReasons = new List<InvalidReasonCode>();
         if (result.PauseOccurred)
         {

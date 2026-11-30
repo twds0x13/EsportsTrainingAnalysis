@@ -9,7 +9,6 @@ using EsportsTraining.Infrastructure.Accounts;
 using EsportsTraining.Infrastructure.Training;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -50,7 +49,7 @@ public sealed class AccountApiTests
         var accounts = new PostgreSqlAccountRepository(database.DataSource);
         using var services = new ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
         var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
-        var training = new TrainingSessionService(new ConfigurationCatalog(new ConfigurationBuilder().Build()), sessions, TimeProvider.System);
+        var training = new TrainingSessionService(new EmptyConfigurationCatalog(), sessions, TimeProvider.System);
         var context = Context(services, "issuer-a", "same-subject");
         var controller = new TrainingController(training, sessions, Current(context, accounts))
         {
@@ -86,6 +85,50 @@ public sealed class AccountApiTests
         Assert.Equal(0, await database.CountAsync("accounts"));
     }
 
+    [Fact]
+    public async Task Result_submission_returns_server_calculated_summary_and_rejects_unknown_protocols()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        using var services = new ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
+        var context = Context(services, "issuer", "result-user");
+        var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
+        var training = new TrainingSessionService(new EmptyConfigurationCatalog(), sessions, TimeProvider.System);
+        var controller = new TrainingController(training, sessions, Current(context, accounts))
+        {
+            ControllerContext = new ControllerContext { HttpContext = context }
+        };
+        var account = await accounts.ResolveAsync(new ExternalIdentity("issuer", "result-user"), CancellationToken.None);
+        var created = DateTimeOffset.UtcNow.AddMinutes(-2);
+        created = new DateTimeOffset(created.Ticks - created.Ticks % TimeSpan.TicksPerSecond, TimeSpan.Zero);
+        var session = EsportsTraining.Domain.Training.TrainingSession.Create(Guid.NewGuid(), account.AccountId,
+            EsportsTraining.Domain.Training.ExerciseType.FixedTarget, EsportsTraining.Domain.Training.EndCondition.TargetCount(20),
+            "custom", "{}", false, created);
+        await sessions.CreateAsync(session, TrainingSessionService.ComputeCreateFingerprint(session), CancellationToken.None);
+        var request = new SubmitSessionResultRequest("1", created, created.AddSeconds(60), 60000, 20, 5, false, true,
+            new Dictionary<string, decimal> { ["averageClickIntervalMs"] = 200 },
+            new[] { new ConnectivityLogEventRequest(Guid.NewGuid(), 0,
+                EsportsTraining.Domain.Training.ConnectivityState.Connected, 0, created) });
+        Assert.IsType<BadRequestObjectResult>(await controller.SubmitResult(session.Id, request with { ProtocolVersion = "future" }, CancellationToken.None));
+        var response = Assert.IsType<SessionHistoryResponse>(Assert.IsType<OkObjectResult>(
+            await controller.SubmitResult(session.Id, request, CancellationToken.None)).Value);
+        Assert.Equal(25L, response.TotalClickCount);
+        Assert.Equal(25m, response.AllClicksPerMinute);
+        Assert.Equal(20m, response.ValidClicksPerMinute);
+        Assert.Equal(0.8m, response.ValidClickRate);
+        Assert.Equal(200m, response.ExerciseMetrics!["averageClickIntervalMs"]);
+        Assert.IsType<OkObjectResult>(await controller.SubmitResult(session.Id, request, CancellationToken.None));
+        Assert.Equal(1L, await database.CountAsync("training_sessions"));
+        var empty = response with { ActiveDurationMs = 0, ValidClickCount = 0, InvalidClickCount = 0 };
+        Assert.Equal(0m, empty.AllClicksPerMinute);
+        Assert.Equal(0m, empty.ValidClicksPerMinute);
+        Assert.Equal(0m, empty.ValidClickRate);
+        var unfinished = response with { ActiveDurationMs = null, ValidClickCount = null, InvalidClickCount = null };
+        Assert.Null(unfinished.TotalClickCount);
+        Assert.Null(unfinished.AllClicksPerMinute);
+        Assert.Null(unfinished.ValidClickRate);
+    }
+
     private static DefaultHttpContext Context(IServiceProvider services, string issuer, string subject) => new()
     {
         RequestServices = services,
@@ -97,4 +140,10 @@ public sealed class AccountApiTests
 
     private static AccountController AccountController(HttpContext context, IAccountRepository repository) =>
         new(Current(context, repository), repository) { ControllerContext = new ControllerContext { HttpContext = context } };
+}
+
+internal sealed class EmptyConfigurationCatalog : ITrainingConfigurationCatalog
+{
+    public IReadOnlyList<TrainingConfiguration> GetPublished() => Array.Empty<TrainingConfiguration>();
+    public TrainingConfiguration? GetPublished(EsportsTraining.Domain.Training.ExerciseType exerciseType, string version) => null;
 }

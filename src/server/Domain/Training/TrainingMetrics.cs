@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace EsportsTraining.Domain.Training;
 
 public sealed class TrainingMetrics
@@ -23,15 +25,17 @@ public sealed class TrainingMetrics
             throw new ArgumentOutOfRangeException(nameof(activeDurationMs));
         }
 
+        if (validClickCount > long.MaxValue - invalidClickCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(validClickCount), "Total click count exceeds the supported range.");
+        }
+
         ValidClickCount = validClickCount;
         InvalidClickCount = invalidClickCount;
         ActiveDurationMs = activeDurationMs;
-        ExerciseMetrics = exerciseMetrics is null
+        ExerciseMetrics = new ReadOnlyDictionary<string, decimal>(exerciseMetrics is null
             ? new Dictionary<string, decimal>()
-            : exerciseMetrics.ToDictionary(
-                item => item.Key,
-                item => item.Value,
-                StringComparer.Ordinal);
+            : exerciseMetrics.ToDictionary(item => item.Key, item => item.Value, StringComparer.Ordinal));
     }
 
     public long ValidClickCount { get; }

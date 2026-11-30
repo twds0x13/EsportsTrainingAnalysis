@@ -1,7 +1,7 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Domain.Training;
-using Microsoft.Extensions.Configuration;
-using System.Text.Json;
 
 namespace EsportsTraining.Infrastructure.Training;
 
@@ -9,80 +9,130 @@ public sealed class ConfigurationCatalog : ITrainingConfigurationCatalog
 {
     private readonly IReadOnlyList<TrainingConfiguration> _configurations;
 
-    public ConfigurationCatalog(IConfiguration configuration)
+    public ConfigurationCatalog(string directory)
     {
-        var published = new List<TrainingConfiguration>();
-        foreach (var exerciseSection in configuration.GetSection("TrainingConfigurations").GetChildren())
+        if (!Directory.Exists(directory))
         {
-            if (!Enum.TryParse<ExerciseType>(exerciseSection.Key, ignoreCase: true, out var exerciseType) ||
-                !Enum.IsDefined(exerciseType))
-            {
-                throw new InvalidOperationException(
-                    $"Unsupported training exercise configuration '{exerciseSection.Key}'.");
-            }
+            throw new InvalidOperationException($"Training configuration directory '{directory}' does not exist.");
+        }
 
-            foreach (var endConditionSection in exerciseSection.GetChildren())
+        var files = Directory.GetFiles(directory, "*.json", SearchOption.TopDirectoryOnly)
+            .OrderBy(path => path, StringComparer.Ordinal).ToArray();
+        if (files.Length == 0)
+        {
+            throw new InvalidOperationException($"Training configuration directory '{directory}' contains no JSON files.");
+        }
+
+        var configurations = new List<TrainingConfiguration>();
+        var identities = new HashSet<(ExerciseType ExerciseType, string Version)>();
+        foreach (var file in files)
+        {
+            try
             {
-                if (!Enum.TryParse<EndConditionType>(endConditionSection.Key, ignoreCase: true, out var endType) ||
-                    !Enum.IsDefined(endType))
+                using var document = JsonDocument.Parse(File.ReadAllText(file));
+                RejectDuplicateProperties(document.RootElement);
+                var catalog = document.RootElement.Deserialize<CatalogFile>(SerializerOptions)
+                    ?? throw new InvalidOperationException("The catalog must be an object.");
+                if (catalog.SchemaVersion != 1)
                 {
-                    throw new InvalidOperationException(
-                        $"Unsupported end condition '{endConditionSection.Key}' for '{exerciseSection.Key}'.");
+                    throw new InvalidOperationException("Only catalog schemaVersion 1 is supported.");
+                }
+                if (catalog.Configurations is null)
+                {
+                    throw new InvalidOperationException("The configurations field must be an array.");
                 }
 
-                var version = endConditionSection["Version"];
-                var snapshot = endConditionSection["SnapshotJson"];
-                var valueText = endConditionSection["Value"];
-                if (string.IsNullOrWhiteSpace(version) ||
-                    string.IsNullOrWhiteSpace(snapshot) ||
-                    !int.TryParse(valueText, out var value))
+                foreach (var entry in catalog.Configurations)
                 {
-                    throw new InvalidOperationException(
-                        $"Configuration '{exerciseSection.Key}/{endConditionSection.Key}' requires Version, Value, and SnapshotJson.");
-                }
-
-                try
-                {
-                    using var document = JsonDocument.Parse(snapshot);
-                    if (document.RootElement.ValueKind != JsonValueKind.Object)
+                    if (entry is null)
                     {
-                        throw new InvalidOperationException(
-                            $"Configuration snapshot '{exerciseSection.Key}/{endConditionSection.Key}' must be a JSON object.");
+                        throw new InvalidOperationException("A configuration must be an object.");
                     }
+                    var exerciseType = ParseName<ExerciseType>(entry.ExerciseType);
+                    var endType = ParseName<EndConditionType>(entry.EndConditionType);
+                    if (string.IsNullOrWhiteSpace(entry.Version) || entry.Version != entry.Version.Trim())
+                    {
+                        throw new InvalidOperationException("A version must be nonempty without leading or trailing whitespace.");
+                    }
+                    if (!identities.Add((exerciseType, entry.Version)))
+                    {
+                        throw new InvalidOperationException($"Duplicate configuration version '{exerciseType}/{entry.Version}'.");
+                    }
+                    if (entry.Snapshot.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new InvalidOperationException("A configuration snapshot must be a JSON object.");
+                    }
+                    var endCondition = endType switch
+                    {
+                        EndConditionType.Countdown => EndCondition.Countdown(entry.Value),
+                        EndConditionType.TargetCount => EndCondition.TargetCount(entry.Value),
+                        _ => throw new InvalidOperationException("Unsupported end condition.")
+                    };
+                    configurations.Add(new TrainingConfiguration(
+                        exerciseType, entry.Version, endCondition, entry.Snapshot.GetRawText()));
                 }
-                catch (JsonException exception)
-                {
-                    throw new InvalidOperationException(
-                        $"Configuration snapshot '{exerciseSection.Key}/{endConditionSection.Key}' is not valid JSON.",
-                        exception);
-                }
-
-                var endCondition = endType switch
-                {
-                    EndConditionType.Countdown => EndCondition.Countdown(value),
-                    EndConditionType.TargetCount => EndCondition.TargetCount(value),
-                    _ => throw new InvalidOperationException("Unsupported end condition.")
-                };
-                published.Add(new TrainingConfiguration(exerciseType, version, endCondition, snapshot));
+            }
+            catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException
+                or ArgumentException or InvalidOperationException)
+            {
+                throw new InvalidOperationException($"Invalid training configuration file '{file}': {exception.Message}", exception);
             }
         }
-
-        var duplicates = published
-            .GroupBy(item => (item.ExerciseType, item.EndCondition.Type))
-            .FirstOrDefault(group => group.Count() > 1);
-        if (duplicates is not null)
-        {
-            throw new InvalidOperationException(
-                $"Only one active standard version is allowed per exercise and end condition: {duplicates.Key}.");
-        }
-
-        _configurations = published.AsReadOnly();
+        _configurations = configurations.AsReadOnly();
     }
 
     public IReadOnlyList<TrainingConfiguration> GetPublished() => _configurations;
 
     public TrainingConfiguration? GetPublished(ExerciseType exerciseType, string version) =>
-        _configurations.FirstOrDefault(item =>
-            item.ExerciseType == exerciseType &&
+        _configurations.FirstOrDefault(item => item.ExerciseType == exerciseType &&
             string.Equals(item.Version, version, StringComparison.Ordinal));
+
+    private static T ParseName<T>(string? value) where T : struct, Enum =>
+        value is not null && Enum.GetNames<T>().Contains(value, StringComparer.Ordinal)
+            ? Enum.Parse<T>(value)
+            : throw new InvalidOperationException($"Unsupported {typeof(T).Name} '{value}'.");
+
+    private static void RejectDuplicateProperties(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!names.Add(property.Name))
+                {
+                    throw new InvalidOperationException($"Duplicate JSON property '{property.Name}'.");
+                }
+                RejectDuplicateProperties(property.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                RejectDuplicateProperties(item);
+            }
+        }
+    }
+
+    private static readonly JsonSerializerOptions SerializerOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
+    };
+
+    private sealed class CatalogFile
+    {
+        public required int SchemaVersion { get; init; }
+        public required ConfigurationEntry?[]? Configurations { get; init; }
+    }
+
+    private sealed class ConfigurationEntry
+    {
+        public required string? ExerciseType { get; init; }
+        public required string? Version { get; init; }
+        public required string? EndConditionType { get; init; }
+        public required int Value { get; init; }
+        public required JsonElement Snapshot { get; init; }
+    }
 }
