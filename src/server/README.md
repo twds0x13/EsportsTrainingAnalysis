@@ -14,16 +14,16 @@ EsportsTraining.sln
 
 当前使用 Npgsql 原生参数化 SQL 与版本化 SQL migration，不引入 ORM。Migration 文件位于 Infrastructure/Database/Migrations，按顺序增加新版本。
 
-Npgsql 用于 PostgreSQL readiness 查询和初版 session 持久化。GET /health/live 检查 API 进程，GET /health/ready 执行 SELECT 1 验证数据库连接。开发环境连接参数通过 ConnectionStrings__PostgreSQL 提供。
+Npgsql 用于 PostgreSQL readiness、账号与 session 持久化和排行榜查询。GET /health/live 检查 API 进程，GET /health/ready 执行 SELECT 1 验证数据库连接。开发环境连接参数通过 ConnectionStrings__PostgreSQL 提供。
 
 ## 账号资料 API
 
-- `GET /api/v1/account`：返回当前账号的 `nickname` 和 `nicknameUpdatedAtUtc`；首次访问创建内部账号及外部身份映射，默认昵称为“玩家”。
+- `GET /api/v1/account`：返回当前账号的 `nickname` 和 `nicknameUpdatedAtUtc`；首次通过认证时创建内部账号及外部身份映射，默认昵称为“玩家”。
 - `PUT /api/v1/account/nickname`：请求 `{ "nickname": "新昵称" }`；昵称允许重复，去除首尾空白后长度为 1–32 个 Unicode 标量值，禁止控制字符、反斜杠和无效 Unicode。
 - 首次修改可立即进行；之后每 30 秒最多成功修改一次（包括写入相同昵称），通过数据库原子更新控制并发。输入不合法返回 `400`；冷却期内返回 `429` 和 `Retry-After` 秒数，失败不重置冷却时间。
 - 资料响应不包含内部账号 ID、issuer 或 subject。session 的认证归属始终取自服务器解析的账号。
 
-## 初版训练 API
+## 训练 API
 
 - GET /api/v1/training-configs：读取服务器配置中发布的不可变训练配置版本。
 - POST /api/v1/sessions：在线创建 session；客户端生成 UUID，服务端将已验证 token 的 `(iss, sub)` 映射为内部账号 UUID，作为 session owner。
@@ -46,3 +46,5 @@ Npgsql 用于 PostgreSQL readiness 查询和初版 session 持久化。GET /heal
 ## 成绩汇总与排行榜
 
 三种训练的基础汇总字段、单位、可选指标规则，以及排行榜的指标白名单、分组和分页约定，见 `docs/training-metrics-and-leaderboards.md`。结果请求的 `protocolVersion` 当前为字符串 `"1"`；响应额外返回服务器计算的全部点击数、两种点击频率及有效点击率。专属指标缺失时不补 0，不进入对应指标榜。
+
+Session 生命周期、请求字段、幂等、连接日志与历史分页规则见[训练 session 与个人历史 API](../../docs/training-sessions-api.md)。

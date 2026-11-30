@@ -35,9 +35,9 @@
 
 服务端领域单元测试和 PostgreSQL 集成测试已加入公共验证工作流；Unity 客户端测试仍待测试工程实现后纳入。
 
-## 启用条件
+## 仓库设置
 
-仓库发布到 GitHub 后，确认默认分支为 `main`，并为 `main` 配置 Pull Request 与必需状态检查保护。确保 `dev` 分支存在，再通过 PR 合并第一批 Conventional Commits。在仓库 Actions 设置中允许工作流使用写权限；工作流通过最小化的 `GITHUB_TOKEN` 权限创建版本标签和 Release，无需个人访问令牌。
+仓库默认分支应为 `main`，并配置 Pull Request 与必需状态检查保护；`dev` 通过 PR 向 `main` 集成更新。Actions 发布工作流需要创建版本标签和 Release 的写权限，使用最小化的 `GITHUB_TOKEN`，无需个人访问令牌。实际分支保护和 Actions 设置以 GitHub 仓库配置为准。
 
 ## 官方参考
 

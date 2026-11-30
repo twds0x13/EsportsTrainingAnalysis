@@ -2,15 +2,17 @@
 
 本文记录项目开发与验证中容易混淆的环境问题。结论应以当前进程身份、完整标识和可复现检查为准，不应从名称或单一工具输出推断系统状态。
 
-## Windows 证书存储与 Codex 沙箱身份不一致
+已排查的本机证书问题不作为当前开发阻塞，现有本地证书可继续使用。以下保留历史原因和再次出现类似现象时的诊断方法。
+
+## Windows 证书存储与命令进程身份不一致
 
 ### 现象
 
 用户在 `certmgr.msc` 的“当前用户 → 受信任的根证书颁发机构”中确认了证书，但 Codex PowerShell 通过 `Cert:\CurrentUser\Root` 或 .NET `X509Store(CurrentUser, Root)` 查不到；普通 `X509Chain.Build` 因此报告 `UntrustedRoot`。同名证书还可能同时存在于 `My`、`CA` 等不同存储中。
 
-### 本次确认的原因
+### 历史排查确认的原因
 
-本次 GUI 截图显示证书位于交互式用户的 Root 存储。Codex 命令进程的环境变量却显示 `USERNAME=MECHREVO`、`USERPROFILE=C:\Users\MECHREVO`，而其实际 Windows 安全主体是 `DESKTOP-O4QTD11\CodexSandboxOffline`，使用不同 SID。环境变量是进程环境，不足以证明访问证书存储时的安全主体与桌面登录用户相同。Codex 沙箱检查到的 `CurrentUser` 状态不能直接代表用户会话。
+此前 GUI 截图显示证书位于交互式用户的 Root 存储。当时 Codex 命令进程的环境变量显示 `USERNAME=MECHREVO`、`USERPROFILE=C:\Users\MECHREVO`，而其实际 Windows 安全主体是 `DESKTOP-O4QTD11\CodexSandboxOffline`，使用不同 SID。环境变量是进程环境，不足以证明访问证书存储时的安全主体与桌面登录用户相同。Codex 沙箱检查到的 `CurrentUser` 状态不能直接代表用户会话。
 
 ### 排查原则
 

@@ -4,7 +4,7 @@
 
 ## 初始化开发证书
 
-在仓库根目录的 PowerShell 中运行：
+首次运行或确需更换证书时，在仓库根目录的 PowerShell 中运行。已有可用证书直接复用，不必重新签发：
 
 ```powershell
 .\tools\setup-local-https.ps1

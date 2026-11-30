@@ -1,8 +1,8 @@
 # 测试
 
-- `Client.Tests/`：训练规则、session 状态、计时与指标计算测试。
-- Server.UnitTests：服务端领域规则和应用用例测试。
-- Integration.Tests：PostgreSQL 持久化、幂等、用户隔离及跨模块测试。
+- 客户端测试尚未建立；`tests/Client.Tests/` 目前没有测试工程或测试用例。
+- `Server.UnitTests/`：服务端领域规则、账号昵称和汇总指标校验测试。
+- `Integration.Tests/`：PostgreSQL 持久化、幂等、用户隔离及跨模块测试。
 
 在仓库根目录运行 dotnet test src/server/EsportsTraining.sln --configuration Release。集成测试读取 ConnectionStrings__PostgreSQL；未设置时使用 `127.0.0.1:5432` 的本地 Compose 开发数据库默认连接，与 Compose 的 IPv4 绑定保持一致。账号与迁移测试使用独立临时 schema 并在结束时清理；训练仓储测试创建独立账号，结束时清理对应 session 和账号。
 

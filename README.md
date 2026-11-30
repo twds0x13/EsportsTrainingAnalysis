@@ -26,14 +26,26 @@ memory/         需求与项目质量规范
 
 Unity 客户端限定使用不高于 C# 9.0 的语言特性。服务端目标框架为 `net10.0`，数据库主版本为 PostgreSQL 18。
 
-分支、检查与 semantic-release 流程见 [`docs/release-process.md`](docs/release-process.md)。
+## 当前实现与文档入口
+
+服务端已实现账号映射与资料、session、连接日志、成绩保存、个人历史、独立 JSON 配置加载和全局排行榜。Unity 客户端目前提供启动场景和服务连接面板，训练与业务界面尚未实现。正式标准参数尚未发布，实际 OIDC 身份提供方尚待配置及联调。
+
+- [架构与依赖边界](docs/architecture.md)
+- [客户端实现草稿](docs/client-implementation-draft.md)
+- [账号接口与服务端运行](src/server/README.md)
+- [训练 session 与个人历史 API](docs/training-sessions-api.md)
+- [成绩汇总与全局排行榜](docs/training-metrics-and-leaderboards.md)
+- [标准配置文件](docs/training-configuration-files.md)
+- [本地 HTTPS 部署](deploy/README.md)
+- [测试运行](tests/README.md)
+- [分支、检查与发布](docs/release-process.md)
 
 ## 本地运行
 
-启动 PostgreSQL 与服务端 API：
+首次运行先按[部署说明](deploy/README.md)初始化开发证书并信任根 CA；已有可用证书可直接复用。启动 PostgreSQL 与服务端 API：
 
 ```powershell
-docker compose -f deploy/compose.yaml up --build --detach
+docker compose --env-file .env -f deploy/compose.yaml up --build --detach
 ```
 
 API 地址为 `https://localhost:5080`，不提供 HTTP 路径。`/health/live` 检查 API，`/health/ready` 检查 PostgreSQL 连通性。首次打开 Unity 项目后，执行 `Tools > Esports Training > Prepare Smoke Test Scene`，再点击 Play 按钮查看连接面板。完整步骤与停止方式见 [`deploy/README.md`](deploy/README.md)。
