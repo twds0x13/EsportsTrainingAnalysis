@@ -14,7 +14,7 @@ Unity 工程已在该版本中初始化。`ProjectSettings/ProjectVersion.txt` �
 
 ## 当前状态与目录
 
-已实现 `Startup` 场景、场景准备工具和 HTTPS 连接状态面板。训练项目、登录、成绩展示和护眼功能尚未实现；已开始实现 API DTO、HTTP/token 抽象、按账号隔离的本地 session 存储和连接日志模型，以下业务目录仍按职责组织。
+`Startup` 场景由 `StartupApplication` 提供可操作启动页：通过 HTTPS API 检查服务/数据库就绪状态，读取训练配置，提供配置空态、API 地址设置、页面切换和设置弹窗。页面规则由 `PageFlow` 管理，按钮与弹窗使用 LitMotion 缓动。训练项目、实际登录、成绩展示和护眼功能尚未实现。客户端设置和 session 文件都保存在本地并支持备份恢复。
 
 
 ```text
@@ -22,7 +22,7 @@ Assets/
   Scenes/Startup.unity
   Editor/PrepareSmokeTestScene.cs
   Scripts/
-    Core/
+    Core/ (StartupApplication, PageFlow, ClientTimeSource)
     Training/FixedTarget/
     Training/MovingTarget/
     Training/ReactionTarget/
@@ -34,15 +34,17 @@ Assets/
     EyeCare/
   Prefabs/
   Materials/
-  Tests/
+  Tests/ (EditMode 与 PlayMode)
 Packages/
 ProjectSettings/
 ```
 
-首次打开项目后，等待 Unity 编译完成，从菜单选择 `Tools > Esports Training > Prepare Smoke Test Scene`。该命令创建或打开 `Assets/Scenes/Startup.unity`，将主摄像机和连接状态面板放入场景，并将场景加入 Build Settings。
+首次运行时，`Startup` 场景已包含启动入口。需要重新生成该场景时，在 Unity 菜单选择 `Tools > Esports Training > Rebuild Startup Scene`；此命令会重建 `Assets/Scenes/Startup.unity` 并确保其加入 Build Settings。
 
-Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立游戏程序。点击编辑器顶部的 Play 按钮后，在 Game 视图检查连接面板。
+Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立游戏程序。点击编辑器顶部的 Play 按钮后，在 Game 视图使用启动页、设置弹窗和训练配置页。
 
-首次运行按 [`deploy/README.md`](../../deploy/README.md) 初始化并信任开发证书；已有可用证书可复用。启动 HTTPS 服务栈后，连接面板才会显示 API 与 PostgreSQL 已就绪。未启动服务时会显示连接失败并提供重试按钮。局域网设备需配置可匹配证书 SAN 的 URL，并信任开发证书。
+默认 API 地址为 `https://localhost:5080`，可在设置弹窗修改并保存到 `Application.persistentDataPath/client-settings.json`。`/health/ready` 由当前 API 检查 PostgreSQL；客户端不直接连接数据库。训练配置端点要求有效 JWT，联调 token 可通过启动 Unity 进程前设置环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入，不会写入设置或 session 文件。当前 API 不可用、证书错误、401 和空配置分别在界面显示。
+
+首次运行按 [`deploy/README.md`](../../deploy/README.md) 初始化并信任开发证书；局域网设备需配置可匹配证书 SAN 的 URL，并信任开发证书。
 
 训练规则和指标计算应保持可独立测试，避免与特定场景或 UI 紧密耦合。

@@ -1,8 +1,8 @@
 # Unity 客户端实现草稿
 
 - 整理日期：2026-11-30。
-- 状态：客户端基础设施实施中。未明确的实现细节按[客户端默认实现决策](client-default-decisions.md)采用常规默认值。
-- 当前阶段：已接入并锁定客户端直接依赖；已完成 API DTO、HTTP/token 抽象、账号隔离键、本地 session 文件存储和连接日志模型；Unity 场景业务尚未接入。
+- 状态：客户端第一批基础设施与可操作启动界面已实现并完成本地验证；固定靶完整训练链路尚未开始。
+- 当前阶段：已锁定直接依赖；完成 API DTO/HTTP、页面流和弹窗管理、启动 UI、配置查询与空态、本地设置/session 文件恢复、单调与 UTC 时间源；外部身份提供方和真实服务联调仍待配置。
 - 目标：先打通一次固定靶训练从在线创建到结果落盘、上传和恢复的完整链路，再扩展其他训练与业务页面。
 
 ## 1. 接续入口与当前基线
@@ -18,11 +18,11 @@
 - [独立标准配置文件](training-configuration-files.md)
 - [本地 HTTPS 部署](../deploy/README.md)
 
-客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。当前只有 `Startup` 场景、场景准备工具和 HTTPS 连接面板，其他业务目录为骨架。现有连接面板使用 IMGUI、协程和 UnityWebRequest，后续业务 UI 按本草稿重组。
+客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。`Startup` 场景已重建为相机与 `StartupApplication` 入口；运行时创建 uGUI 页面、Input System 事件系统、设置弹窗和缓动动画。页面路由由 `PageFlow` 校验，配置页通过当前 API 查询标准配置。固定靶、移动靶、反应靶和登录 UI 尚未实现。
 
-服务端基础业务已经实现，最近一次业务提交为 `adb9836`；当时全量 Release 构建通过、123 项测试通过，该结果仅代表当次快照。标准配置目录仍为空，实际 OIDC 提供方尚待配置。当前本地证书问题已经排查，已有可用证书直接复用，遇到实际 TLS 错误再针对性诊断。
+服务端已实现账号、session、配置目录、历史与排行榜 API。配置查询端点受 JWT 保护；客户端仅从环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入联调 token，不保存 token。标准配置目录目前为空，实际 OIDC 提供方尚待配置。最近检查时本地 PostgreSQL 18 容器健康，但 API 容器未运行，`localhost:5080` 无监听，因此尚未完成实时 API/证书联调。
 
-本草稿编写时，上一轮文档清理尚未提交：旧服务端契约草案已由现行 session API 文档替代。接续时先查看 Git 状态，保留这些变更，不恢复旧草案。
+客户端设置保存在 `Application.persistentDataPath/client-settings.json`，只含 API Base URL；session 文件按账号哈希分区，主文件损坏时恢复 `.bak`。时间基础设施使用单调时钟测量经过时间、UTC 时钟记录绝对观测时刻；显示精度分层和训练计时规则留到对应业务批次落实。
 
 ## 2. 工作原则
 
@@ -119,7 +119,7 @@
 
 接入确认后的依赖、启动入口、输入、页面切换、API DTO、配置读取和本地存储。统一取消、错误展示和对象销毁时的异步生命周期。
 
-验收：启动页面可操作；能够读取配置及处理空配置，设置可保存恢复，本地 session 文件读写与失败恢复可验证。
+验收状态：启动页/设置弹窗/配置页具备可操作 UI；已覆盖设置保存恢复、非法路由、弹窗栈、本地 session 主文件损坏恢复和时钟换算。客户端配置读取及空数组/401 状态分支已实现；实时服务响应待 API 容器与有效 token 可用后验证。
 
 ### 第二批：固定靶完整链路
 
@@ -143,10 +143,39 @@
 
 ## 11. 尚待落实的选择
 
-- 已锁定依赖的 Unity 编辑器编译验证及其许可证记录。
-- 实际身份提供方、桌面登录回调方式及令牌安全存储。
-- 训练空间单位、鼠标灵敏度、目标尺寸、区域、速度、轨迹及采样频率等参数。
-- 关键页面视觉风格与交互细节。
-- 文件版本升级及应用退出/异常恢复的具体策略。
+- 记录直接依赖的许可证与分发要求。
+- 实际身份提供方、桌面登录回调方式及正式令牌安全存储；当前只提供不落盘的环境变量联调入口。
+- 固定靶训练空间单位、鼠标灵敏度、目标尺寸、区域、速度及采样参数。
+- 文件 schema 升级及应用异常退出后的恢复策略。
+- API 容器可用且提供有效 token 后，验证 TLS、健康检查、配置读取和空配置提示的真实服务路径。
 
-下一步继续完成第一批基础设施的 Unity 编译验证、配置读取和启动入口，再进入固定靶纵向链路。该文档保存实施方向；依赖已加入工程，但客户端完整业务功能仍在实现中。
+客户端第一批代码级验收已完成。Unity 2022.3.62f3 完成导入/编译；EditMode 7 项与 PlayMode 启动交互冒烟 1 项均通过。接下来进入固定靶纵向链路；其正式配置和真实上传联调依赖训练参数与身份提供方决定。
+
+## 12. 接续记录（2026-11-30）
+
+### 本轮完成
+
+- 重建 `Startup` 场景：场景保留主相机和 `StartupApplication` 入口；运行时创建可操作的 uGUI 启动页、设置弹窗、配置页和 Input System 事件系统。Unity 菜单 `Tools > Esports Training > Rebuild Startup Scene` 可重新生成场景。
+- 添加 `PageFlow` 页面跳转规则与弹窗栈；页面和控件使用 LitMotion 进退场动画，并在组件销毁或转场时取消动画。
+- 启动页经当前服务端 HTTPS API 请求 `/health/ready` 和 `/api/v1/training-configs`，显示服务错误、401、空配置或配置列表。客户端不直连 PostgreSQL。
+- API Base URL 保存到 `Application.persistentDataPath/client-settings.json`；设置与 session 文件都保留 `.bak` 并支持损坏恢复。联调 token 只通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 环境变量注入，不写入本地数据。
+- 添加 `IClientTimeSource`：Stopwatch 单调时间戳用于经过时间，UTC 时间用于绝对观测时刻；连接日志可通过该时钟记录两类时间。
+
+### 验证
+
+- Unity `2022.3.62f3` 导入和脚本编译通过。
+- `unity test . --mode EditMode`：7 项通过；覆盖页面路由/弹窗、设置保存和备份恢复、session 文件损坏恢复、账号路径隔离及时间换算/连接日志。
+- `unity test . --mode PlayMode`：1 项通过；加载 `Startup` 场景，检查 UI 与 Input System 事件系统，并触发设置弹窗开关和配置页导航。
+- `dotnet test src/server/EsportsTraining.sln --configuration Release --no-restore`：123 项通过。
+- `git diff --check` 通过。
+
+### Git 与本地服务状态
+
+- 分支为 `dev`，相对 `origin/dev` 超前 7 个提交。当前 HEAD 为 `f8becfe feat(client): add networking and local session foundations`；本轮场景、代码和文档改动尚未暂存或提交。
+- 本轮改动涉及本文件、`client-default-decisions.md`、客户端 README、Startup 场景/重建工具、API 客户端、本地 session 存储、连接日志、启动/页面/时间/设置模块及 EditMode/PlayMode 测试；旧 `ConnectionStatusPanel` 已删除。下一个会话应保留这些工作区改动，不要重置或覆盖。
+- 最近检查时 PostgreSQL 18 容器健康，API 容器未运行，`localhost:5080` 无监听。标准训练配置目录为空，且配置查询端点要求有效 JWT；真实 HTTP、TLS、401 和配置响应尚未与运行中的 API 联调。
+- 启动新版 API 会应用数据库 migration。若已有 session，启动前按 `deploy/README.md` 核对 `LEGACY_IDENTITY_ISSUER`；保留 PostgreSQL volume，不使用 `down -v`。
+
+### 后续入口
+
+先检查当前 Git 状态并保留本轮未提交改动。API 和有效联调 token 可用后，验证启动页健康检查与配置读取；正式标准配置仍需训练参数确定。随后进入固定靶训练纵向链路，包括训练时钟、暂停与有效时长、指标、session 本地落盘及上传恢复。
