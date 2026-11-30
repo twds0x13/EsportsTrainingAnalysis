@@ -10,11 +10,11 @@ Unity 工程已在该版本中初始化。`ProjectSettings/ProjectVersion.txt` �
 
 客户端代码不得使用 C# 10 或更新版本的语言特性。Unity 2022.3 对 C# 9 的支持存在子集限制；每次使用语言特性或运行库 API 前，应核对 [Unity 2022.3 C# 编译器文档](https://docs.unity3d.com/2022.3/Documentation/Manual/CSharpCompiler.html) 与 API Compatibility Level 说明。
 
-客户端的模块划分、候选插件、实施批次和接续事项见[客户端实现草稿](../../docs/client-implementation-draft.md)。
+客户端的模块划分、已锁定插件、实施批次和接续事项见[客户端实现草稿](../../docs/client-implementation-draft.md)；当前包版本以 `Packages/manifest.json` 和 `Packages/packages-lock.json` 为准。
 
 ## 当前状态与目录
 
-已实现 `Startup` 场景、场景准备工具和 HTTPS 连接状态面板。训练项目、登录、成绩展示、本地持久化和护眼功能尚未实现；以下业务目录为已建立的组织骨架。
+已实现 `Startup` 场景、场景准备工具和 HTTPS 连接状态面板。训练项目、登录、成绩展示和护眼功能尚未实现；已开始实现 API DTO、HTTP/token 抽象、按账号隔离的本地 session 存储和连接日志模型，以下业务目录仍按职责组织。
 
 
 ```text

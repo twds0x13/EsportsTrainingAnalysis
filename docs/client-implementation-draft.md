@@ -1,11 +1,13 @@
 # Unity 客户端实现草稿
 
 - 整理日期：2026-11-30。
-- 状态：用于跨会话接续的实施草稿。用户认可整体方向；插件具体版本、身份提供方、训练参数和界面细节在实现对应批次时确定。
-- 当前阶段：已讨论方案，尚未安装插件或开始客户端业务实现。
+- 状态：客户端基础设施实施中。未明确的实现细节按[客户端默认实现决策](client-default-decisions.md)采用常规默认值。
+- 当前阶段：已接入并锁定客户端直接依赖；已完成 API DTO、HTTP/token 抽象、账号隔离键、本地 session 文件存储和连接日志模型；Unity 场景业务尚未接入。
 - 目标：先打通一次固定靶训练从在线创建到结果落盘、上传和恢复的完整链路，再扩展其他训练与业务页面。
 
 ## 1. 接续入口与当前基线
+
+默认实现取值记录在[客户端默认实现决策](client-default-decisions.md)。
 
 开始工作前阅读项目 [需求文档](../memory/需求文档.md)、[质量规范](../memory/项目质量管控.md)和[架构](architecture.md)。API 以当前代码及下列现行文档为准，发现历史需求措辞冲突时优先保留已经确认的实现：
 
@@ -34,18 +36,18 @@
 
 | 能力 | 建议 | 用途与选型状态 |
 |---|---|---|
-| 异步流程 | UniTask | 登录、HTTP、准备倒计时、切换流程与取消；用户熟悉该库。具体版本实施时核对。 |
-| 动画 | LitMotion | 页面过渡、按钮、目标出现和命中反馈；建议作为唯一补间库，尚未安装。 |
-| JSON | Unity Newtonsoft.Json 包 | API DTO、配置对象、本地结果及数值字典；实施时选适配 Unity 2022.3 的版本。 |
-| 输入 | Unity Input System | 鼠标视角、点击、暂停和 UI 操作；分别管理训练与菜单输入。当前工程仍使用旧输入设置。 |
-| UI | uGUI 与 TextMeshPro | 使用 Prefab 组织页面，先采用简单页面控制与 Presenter。 |
-| 自动测试 | Unity Test Framework | 后续建立适合普通规则与场景验证的测试程序集。 |
+| 异步流程 | UniTask | 登录、HTTP、准备倒计时、切换流程与取消；当前锁定 `2.5.11`。 |
+| 动画 | LitMotion | 页面过渡、按钮、目标出现和命中反馈；已锁定 LitMotion `2.0.2`。 |
+| JSON | Unity Newtonsoft.Json 包 | API DTO、配置对象、本地结果及数值字典；当前锁定 `3.2.2`。 |
+| 输入 | Unity Input System | 鼠标视角、点击、暂停和 UI 操作；分别管理训练与菜单输入。工程已更新到 Input System `1.14.2`，具体输入动作仍待客户端输入层接入。 |
+| UI | uGUI 与 TextMeshPro | 使用 Prefab 组织页面，先采用简单页面控制与 Presenter；当前分别为 `1.0.0` 与 `3.0.9`。 |
+| 自动测试 | Unity Test Framework | 后续建立适合普通规则与场景验证的测试程序集；当前锁定 `1.1.33`。 |
 
-LitMotion 是对原先熟悉的 DOTween 的备选建议，用户没有要求保留 DOTween。实际只引入一个补间库；若更换，先确认许可证与分发方式。登录库等待实际身份提供方确定后再选，核对维护状态和许可证，不自行实现 OAuth 协议。
+动画统一使用 LitMotion，不再保留 DOTween 作为并行方案。登录库等待实际身份提供方确定后再选，核对维护状态和许可证，不自行实现 OAuth 协议。
 
 本地存储第一版使用 JSON 文件和文件系统 API。等历史查询规模确实需要数据库时再考虑 SQLite 插件。当前不预设大型 UI 框架、DI 容器、全局事件总线或响应式框架。
 
-候选依赖核对入口：UniTask 作者仓库 `Cysharp/UniTask`、LitMotion 作者仓库 `annulusgames/LitMotion`，以及 Unity Package Manager 中的 Newtonsoft.Json、Input System、uGUI、TextMeshPro 和 Test Framework。插件尚未完成本工程编译验证。
+依赖来源与版本核对入口：UniTask 作者仓库 `Cysharp/UniTask`、LitMotion 作者仓库 `annulusgames/LitMotion`，以及 Unity Package Manager 中的 Input System、uGUI、TextMeshPro 和 Test Framework。当前已接入 `com.unity.nuget.newtonsoft-json` `3.2.2`、Input System `1.14.2`、UniTask `2.5.11`、LitMotion `2.0.2`、uGUI `1.0.0`、TextMeshPro `3.0.9` 和 Unity Test Framework `1.1.33`。锁文件当前解析出 Burst `1.8.21`、Collections `1.5.1`、Mathematics `1.2.6`、Mono Cecil `1.11.4` 和 NUnit 扩展 `1.0.6` 等传递依赖。
 
 ## 4. 模块划分
 
@@ -141,10 +143,10 @@ LitMotion 是对原先熟悉的 DOTween 的备选建议，用户没有要求保�
 
 ## 11. 尚待落实的选择
 
-- 候选插件的具体版本、许可证核对和本工程编译验证。
+- 已锁定依赖的 Unity 编辑器编译验证及其许可证记录。
 - 实际身份提供方、桌面登录回调方式及令牌安全存储。
 - 训练空间单位、鼠标灵敏度、目标尺寸、区域、速度、轨迹及采样频率等参数。
 - 关键页面视觉风格与交互细节。
 - 文件版本升级及应用退出/异常恢复的具体策略。
 
-下一步从第一批开始；先核对本草稿与当前工作区是否发生漂移，再形成该批实现计划。该文档保存讨论方向，不代表候选插件已经安装或客户端功能已经完成。
+下一步继续完成第一批基础设施的 Unity 编译验证、配置读取和启动入口，再进入固定靶纵向链路。该文档保存实施方向；依赖已加入工程，但客户端完整业务功能仍在实现中。
