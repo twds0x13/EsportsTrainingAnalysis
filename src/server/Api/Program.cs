@@ -26,10 +26,17 @@ if (string.IsNullOrWhiteSpace(authority) || string.IsNullOrWhiteSpace(audience))
     throw new InvalidOperationException(
         "Authentication:Authority and Authentication:Audience must be configured for the external OIDC provider.");
 }
-if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri) ||
-    authorityUri.Scheme != Uri.UriSchemeHttps)
+if (!Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri))
 {
-    throw new InvalidOperationException("Authentication:Authority must be an HTTPS URL.");
+    throw new InvalidOperationException("Authentication:Authority must be an absolute URL.");
+}
+
+var allowDevelopmentHttpAuthority = builder.Environment.IsDevelopment() &&
+                                    authorityUri.Scheme == Uri.UriSchemeHttp;
+if (authorityUri.Scheme != Uri.UriSchemeHttps && !allowDevelopmentHttpAuthority)
+{
+    throw new InvalidOperationException(
+        "Authentication:Authority must use HTTPS outside the local Development environment.");
 }
 
 builder.Services
@@ -38,7 +45,7 @@ builder.Services
     {
         options.Authority = authority;
         options.Audience = audience;
-        options.RequireHttpsMetadata = true;
+        options.RequireHttpsMetadata = !allowDevelopmentHttpAuthority;
         options.MapInboundClaims = false;
         options.Events = new JwtBearerEvents
         {

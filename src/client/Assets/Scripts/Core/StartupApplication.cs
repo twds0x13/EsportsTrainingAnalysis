@@ -36,6 +36,8 @@ namespace EsportsTraining.Client.Core
         private Text _settingsError;
         private Coroutine _readinessRequest;
         private Coroutine _configurationRequest;
+        private Coroutine _loginRequest;
+        private MutableAccessTokenProvider _mutableTokenProvider;
         private MotionHandle _pageEnterMotion;
         private MotionHandle _pageExitMotion;
         private MotionHandle _overlayMotion;
@@ -57,7 +59,15 @@ namespace EsportsTraining.Client.Core
                 _serviceStatus.text = _settingsLoadWarning;
             }
             var developmentToken = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_ACCESS_TOKEN");
-            _tokenProvider = string.IsNullOrWhiteSpace(developmentToken) ? null : new StaticAccessTokenProvider(developmentToken);
+            if (string.IsNullOrWhiteSpace(developmentToken))
+            {
+                _mutableTokenProvider = new MutableAccessTokenProvider();
+                _tokenProvider = _mutableTokenProvider;
+            }
+            else
+            {
+                _tokenProvider = new StaticAccessTokenProvider(developmentToken);
+            }
             _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
             _apiUrlInput.text = _settings.ApiBaseUrl;
             RefreshServiceAndConfigurations();
@@ -132,7 +142,8 @@ namespace EsportsTraining.Client.Core
             _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 5f), new Vector2(880f, 390f), TextAnchor.UpperCenter);
             _configurationList.horizontalOverflow = HorizontalWrapMode.Wrap;
             _configurationList.verticalOverflow = VerticalWrapMode.Overflow;
-            CreateButton(card, "Refresh", new Vector2(0f, -260f), new Vector2(260f, 48f), AccentColor, RefreshConfigurations);
+            CreateButton(card, "Sign in with Keycloak", new Vector2(-150f, -260f), new Vector2(280f, 48f), AccentColor, SignInWithKeycloak);
+            CreateButton(card, "Refresh", new Vector2(150f, -260f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
             return group;
         }
 
@@ -204,9 +215,46 @@ namespace EsportsTraining.Client.Core
                 {
                     _configurationRequest = null;
                     _configurationList.text = error.StatusCode == 401
-                        ? "The configuration API requires an access token. Set ESPORTS_TRAINING_ACCESS_TOKEN in the client process environment.\n\n" + error.Message
+                        ? "Sign in with Keycloak or set ESPORTS_TRAINING_ACCESS_TOKEN before starting Unity.\n\n" + error.Message
                         : "Could not load configurations.\n" + error.Message;
                     _configurationSummary.text = "Configuration request failed (" + error.StatusCode + ").";
+                }));
+        }
+
+        private void SignInWithKeycloak()
+        {
+            if (_mutableTokenProvider == null)
+            {
+                _configurationList.text = "A static development token is already active.";
+                return;
+            }
+
+            if (_loginRequest != null) return;
+            _configurationSummary.text = "Waiting for Keycloak login in the browser...";
+            _configurationList.text = "A browser window will open for Keycloak login. Complete login there and return to the client.";
+
+            var authority = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_AUTHORITY");
+            if (string.IsNullOrWhiteSpace(authority)) authority = "https://host.docker.internal:8443/realms/esports";
+            var clientId = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_CLIENT_ID");
+            if (string.IsNullOrWhiteSpace(clientId)) clientId = "esports-training-client";
+            var redirectPortText = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_REDIRECT_PORT");
+            int redirectPort;
+            if (!int.TryParse(redirectPortText, out redirectPort)) redirectPort = 49152;
+
+            var login = new OidcPkceLogin(authority, clientId, redirectPort);
+            _loginRequest = StartCoroutine(login.Login(
+                token =>
+                {
+                    _loginRequest = null;
+                    _mutableTokenProvider.SetAccessToken(token);
+                    _configurationSummary.text = "Keycloak login succeeded.";
+                    RefreshConfigurations();
+                },
+                error =>
+                {
+                    _loginRequest = null;
+                    _configurationSummary.text = "Keycloak login failed.";
+                    _configurationList.text = error;
                 }));
         }
 
