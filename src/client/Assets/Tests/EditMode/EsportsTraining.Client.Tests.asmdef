@@ -1,0 +1,15 @@
+{
+  "name": "EsportsTraining.Client.Tests",
+  "rootNamespace": "EsportsTraining.Client.Tests",
+  "references": ["EsportsTraining.Client"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "noEngineReferences": false
+}

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using Newtonsoft.Json;
-using UnityEngine;
 using UnityEngine.Networking;
 
 namespace EsportsTraining.Client.Networking
@@ -35,34 +34,53 @@ namespace EsportsTraining.Client.Networking
             _tokenProvider = tokenProvider;
         }
 
+        public IEnumerator CheckReadiness(Action onSuccess, Action<ApiError> onFailure)
+        {
+            return SendRaw("GET", "/health/ready", null, (_, __) => onSuccess?.Invoke(), onFailure);
+        }
+
         public IEnumerator GetTrainingConfigurations(Action<TrainingConfigurationResponse[]> onSuccess, Action<ApiError> onFailure)
         {
-            return Send("GET", "/api/v1/training-configs", null, onSuccess, onFailure);
+            return SendJson("GET", "/api/v1/training-configs", null, onSuccess, onFailure);
         }
 
         public IEnumerator CreateSession(CreateSessionRequest request, Action<SessionHistoryResponse> onSuccess, Action<ApiError> onFailure)
         {
-            return Send("POST", "/api/v1/sessions", JsonConvert.SerializeObject(request), onSuccess, onFailure);
+            return SendJson("POST", "/api/v1/sessions", JsonConvert.SerializeObject(request), onSuccess, onFailure);
         }
 
         public IEnumerator SubmitResult(Guid sessionId, SubmitSessionResultRequest request, Action<SessionHistoryResponse> onSuccess, Action<ApiError> onFailure)
         {
-            return Send("POST", "/api/v1/sessions/" + sessionId.ToString("D") + "/result", JsonConvert.SerializeObject(request), onSuccess, onFailure);
+            return SendJson("POST", "/api/v1/sessions/" + sessionId.ToString("D") + "/result", JsonConvert.SerializeObject(request), onSuccess, onFailure);
         }
 
         public IEnumerator GetSession(Guid sessionId, Action<SessionHistoryResponse> onSuccess, Action<ApiError> onFailure)
         {
-            return Send("GET", "/api/v1/sessions/" + sessionId.ToString("D"), null, onSuccess, onFailure);
+            return SendJson("GET", "/api/v1/sessions/" + sessionId.ToString("D"), null, onSuccess, onFailure);
         }
 
-        private IEnumerator Send<T>(string method, string path, string body, Action<T> onSuccess, Action<ApiError> onFailure)
+        private IEnumerator SendJson<T>(string method, string path, string body, Action<T> onSuccess, Action<ApiError> onFailure)
+        {
+            return SendRaw(method, path, body, (response, statusCode) =>
+            {
+                try
+                {
+                    onSuccess?.Invoke(JsonConvert.DeserializeObject<T>(response));
+                }
+                catch (Exception exception)
+                {
+                    onFailure?.Invoke(new ApiError(statusCode, "The server response could not be decoded: " + exception.Message));
+                }
+            }, onFailure);
+        }
+
+        private IEnumerator SendRaw(string method, string path, string body, Action<string, long> onSuccess, Action<ApiError> onFailure)
         {
             using (var request = new UnityWebRequest(_baseUrl + path, method))
             {
                 if (!string.IsNullOrEmpty(body))
                 {
-                    var bodyBytes = System.Text.Encoding.UTF8.GetBytes(body);
-                    request.uploadHandler = new UploadHandlerRaw(bodyBytes);
+                    request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(body));
                     request.uploadHandler.contentType = "application/json";
                 }
 
@@ -79,14 +97,7 @@ namespace EsportsTraining.Client.Networking
                     yield break;
                 }
 
-                try
-                {
-                    onSuccess?.Invoke(JsonConvert.DeserializeObject<T>(request.downloadHandler.text));
-                }
-                catch (Exception exception)
-                {
-                    onFailure?.Invoke(new ApiError(request.responseCode, "The server response could not be decoded: " + exception.Message));
-                }
+                onSuccess?.Invoke(request.downloadHandler.text, request.responseCode);
             }
         }
 

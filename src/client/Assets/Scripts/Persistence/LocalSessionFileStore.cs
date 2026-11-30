@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -23,6 +24,7 @@ namespace EsportsTraining.Client.Persistence
 
     public sealed class LocalSessionFileStore
     {
+        private static readonly Regex AccountKeyPattern = new Regex("^[0-9a-f]{64}$", RegexOptions.Compiled);
         private readonly string _rootDirectory;
         private readonly JsonSerializerSettings _settings = new JsonSerializerSettings
         {
@@ -38,7 +40,8 @@ namespace EsportsTraining.Client.Persistence
 
         public string GetPath(string accountKey, Guid sessionId)
         {
-            if (string.IsNullOrWhiteSpace(accountKey)) throw new ArgumentException("Account key is required.", nameof(accountKey));
+            if (string.IsNullOrWhiteSpace(accountKey) || !AccountKeyPattern.IsMatch(accountKey))
+                throw new ArgumentException("Account key must be a lowercase SHA-256 hex value.", nameof(accountKey));
             return Path.Combine(_rootDirectory, accountKey, "sessions", sessionId.ToString("D") + ".json");
         }
 
@@ -50,24 +53,51 @@ namespace EsportsTraining.Client.Persistence
             Directory.CreateDirectory(directory);
             var temporaryPath = path + ".tmp";
             var backupPath = path + ".bak";
-            var json = JsonConvert.SerializeObject(record, _settings);
-            File.WriteAllText(temporaryPath, json);
+            File.WriteAllText(temporaryPath, JsonConvert.SerializeObject(record, _settings));
 
-            if (File.Exists(path))
-            {
-                File.Replace(temporaryPath, path, backupPath, true);
-            }
-            else
-            {
-                File.Move(temporaryPath, path);
-            }
+            if (File.Exists(path)) File.Replace(temporaryPath, path, backupPath, true);
+            else File.Move(temporaryPath, path);
         }
 
         public LocalSessionRecord Load(string accountKey, Guid sessionId)
         {
             var path = GetPath(accountKey, sessionId);
-            if (!File.Exists(path)) return null;
-            return JsonConvert.DeserializeObject<LocalSessionRecord>(File.ReadAllText(path));
+            var backupPath = path + ".bak";
+            if (!File.Exists(path) && !File.Exists(backupPath)) return null;
+
+            Exception primaryError = null;
+            if (File.Exists(path))
+            {
+                try { return Read(path, accountKey, sessionId); }
+                catch (Exception exception) when (exception is IOException || exception is InvalidDataException || exception is JsonException || exception is ArgumentException)
+                {
+                    primaryError = exception;
+                }
+            }
+
+            if (File.Exists(backupPath))
+            {
+                try
+                {
+                    var recovered = Read(backupPath, accountKey, sessionId);
+                    File.Copy(backupPath, path, true);
+                    return recovered;
+                }
+                catch (Exception exception) when (exception is IOException || exception is JsonException || exception is ArgumentException)
+                {
+                    throw new InvalidDataException("Session data and its backup are invalid.", new AggregateException(primaryError ?? exception, exception));
+                }
+            }
+
+            throw new InvalidDataException("Session data is invalid and no backup is available.", primaryError);
+        }
+
+        private LocalSessionRecord Read(string path, string accountKey, Guid sessionId)
+        {
+            var record = JsonConvert.DeserializeObject<LocalSessionRecord>(File.ReadAllText(path));
+            if (record == null || record.SessionId != sessionId || !string.Equals(record.AccountKey, accountKey, StringComparison.Ordinal))
+                throw new InvalidDataException("Session file identity does not match its location.");
+            return record;
         }
     }
 }

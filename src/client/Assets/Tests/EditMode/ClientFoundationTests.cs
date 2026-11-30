@@ -1,0 +1,129 @@
+using System;
+using System.IO;
+using EsportsTraining.Client.Core;
+using EsportsTraining.Client.Persistence;
+using EsportsTraining.Client.Session;
+using NUnit.Framework;
+
+namespace EsportsTraining.Client.Tests
+{
+    public sealed class ClientFoundationTests
+    {
+        private string _temporaryDirectory;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _temporaryDirectory = Path.Combine(Path.GetTempPath(), "EsportsTrainingTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(_temporaryDirectory);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(_temporaryDirectory)) Directory.Delete(_temporaryDirectory, true);
+        }
+
+        [Test]
+        public void PageFlow_RejectsIllegalRoutesAndBlocksNavigationBehindOverlay()
+        {
+            var flow = new PageFlow();
+            Assert.IsFalse(flow.TryNavigate(AppPage.Training));
+            Assert.IsTrue(flow.TryNavigate(AppPage.TrainingSetup));
+            Assert.IsTrue(flow.TryOpenOverlay(OverlayKind.Settings));
+            Assert.IsFalse(flow.TryNavigate(AppPage.Training));
+            Assert.IsFalse(flow.TryOpenOverlay(OverlayKind.Settings));
+            OverlayKind closed;
+            Assert.IsTrue(flow.TryCloseTopOverlay(out closed));
+            Assert.AreEqual(OverlayKind.Settings, closed);
+            Assert.IsTrue(flow.TryNavigate(AppPage.Training));
+            Assert.IsFalse(flow.TryNavigate(AppPage.Home));
+        }
+
+        [Test]
+        public void SettingsStore_RestoresSavedValuesAndFallsBackToBackup()
+        {
+            var path = Path.Combine(_temporaryDirectory, "settings.json");
+            var store = new ClientSettingsStore(path);
+            store.Save(new ClientSettings { ApiBaseUrl = "https://localhost:5080" });
+            store.Save(new ClientSettings { ApiBaseUrl = "https://training.dev.internal:5080" });
+            Assert.AreEqual("https://training.dev.internal:5080", store.Load().ApiBaseUrl);
+
+            File.WriteAllText(path, "{\"apiBaseUrl\":\"http://localhost:5080\"}");
+            Assert.AreEqual("https://localhost:5080", store.Load().ApiBaseUrl);
+            Assert.AreEqual("https://localhost:5080", store.Load().ApiBaseUrl);
+        }
+
+        [Test]
+        public void SettingsStore_RejectsNonHttpsUrls()
+        {
+            var store = new ClientSettingsStore(Path.Combine(_temporaryDirectory, "settings.json"));
+            Assert.Throws<InvalidDataException>(() => store.Save(new ClientSettings { ApiBaseUrl = "http://localhost:5080" }));
+            Assert.Throws<InvalidDataException>(() => store.Save(new ClientSettings { ApiBaseUrl = "https://user:secret@localhost:5080" }));
+        }
+
+        [Test]
+        public void LocalSessionStore_RestoresBackupAfterPrimaryFileCorruption()
+        {
+            var accountKey = LocalAccountKey.FromExternalIdentity("https://identity.example", "player-1");
+            var sessionId = Guid.NewGuid();
+            var store = new LocalSessionFileStore(_temporaryDirectory);
+            store.Save(new LocalSessionRecord { AccountKey = accountKey, SessionId = sessionId, ExerciseType = "FixedTarget" });
+            store.Save(new LocalSessionRecord { AccountKey = accountKey, SessionId = sessionId, ExerciseType = "MovingTarget" });
+
+            var primaryPath = store.GetPath(accountKey, sessionId);
+            File.WriteAllText(primaryPath, "{\"sessionId\":\"" + Guid.NewGuid().ToString("D") + "\",\"accountKey\":\"" + accountKey + "\",\"exerciseType\":\"ReactionTarget\"}");
+            var recovered = store.Load(accountKey, sessionId);
+
+            Assert.AreEqual("FixedTarget", recovered.ExerciseType);
+            Assert.AreEqual("FixedTarget", store.Load(accountKey, sessionId).ExerciseType);
+        }
+
+        [Test]
+        public void LocalSessionStore_RejectsAccountKeysThatCanEscapeTheAccountDirectory()
+        {
+            var store = new LocalSessionFileStore(_temporaryDirectory);
+            Assert.Throws<ArgumentException>(() => store.GetPath("../other", Guid.NewGuid()));
+        }
+
+        [Test]
+        public void MonotonicElapsedTime_UsesTimestampFrequencyAndClampsBackwardsValues()
+        {
+            var source = new FixedTimeSource(1000000);
+            Assert.AreEqual(2501, SystemClientTimeSource.ElapsedMilliseconds(source, 100, 2501250));
+            Assert.AreEqual(0, SystemClientTimeSource.ElapsedMilliseconds(source, 200, 100));
+        }
+
+        [Test]
+        public void ConnectivityLog_UsesMonotonicElapsedTimeAndUtcObservationTime()
+        {
+            var source = new FixedTimeSource(1000)
+            {
+                Timestamp = 1500,
+                CurrentUtc = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.FromHours(8))
+            };
+            var tracker = new ConnectivityLogTracker();
+            tracker.Observe(ConnectivityState.Connected, 1000, source);
+            source.Timestamp = 2000;
+            tracker.Observe(ConnectivityState.Connected, 1000, source);
+            source.Timestamp = 3000;
+            tracker.Observe(ConnectivityState.Disconnected, 1000, source);
+
+            Assert.AreEqual(2, tracker.Events.Count);
+            Assert.AreEqual(500, tracker.Events[0].ElapsedSinceSessionStartMs);
+            Assert.AreEqual(TimeSpan.Zero, tracker.Events[0].ObservedAtUtc.Offset);
+            Assert.AreEqual(1, tracker.Events[1].Sequence);
+            Assert.AreEqual(2000, tracker.Events[1].ElapsedSinceSessionStartMs);
+        }
+
+        private sealed class FixedTimeSource : IClientTimeSource
+        {
+            public FixedTimeSource(long frequency) { MonotonicFrequency = frequency; CurrentUtc = DateTimeOffset.UnixEpoch; }
+            public long Timestamp { get; set; }
+            public DateTimeOffset CurrentUtc { get; set; }
+            public long GetMonotonicTimestamp() { return Timestamp; }
+            public long MonotonicFrequency { get; private set; }
+            public DateTimeOffset UtcNow { get { return CurrentUtc; } }
+        }
+    }
+}
