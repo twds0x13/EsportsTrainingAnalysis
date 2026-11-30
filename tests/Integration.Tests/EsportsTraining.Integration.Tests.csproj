@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\server\Api\EsportsTraining.Api.csproj" />
     <ProjectReference Include="..\..\src\server\Application\EsportsTraining.Application.csproj" />
     <ProjectReference Include="..\..\src\server\Domain\EsportsTraining.Domain.csproj" />
     <ProjectReference Include="..\..\src\server\Infrastructure\EsportsTraining.Infrastructure.csproj" />

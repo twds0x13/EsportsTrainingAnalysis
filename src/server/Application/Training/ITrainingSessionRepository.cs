@@ -70,14 +70,14 @@ public interface ITrainingSessionRepository
 
     Task<AppendConnectivityOutcome> AppendConnectivityEventsAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         IReadOnlyList<ConnectivityLogEvent> events,
         DateTimeOffset receivedAtUtc,
         CancellationToken cancellationToken);
 
     Task<CompleteSessionOutcome> CompleteAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         TrainingResult result,
         bool connectivityLogComplete,
         string requestFingerprint,
@@ -85,7 +85,7 @@ public interface ITrainingSessionRepository
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SessionHistoryItem>> GetHistoryAsync(
-        string ownerId,
+        Guid ownerId,
         DateTimeOffset? fromUtc,
         DateTimeOffset? toUtc,
         int pageSize,
@@ -95,6 +95,6 @@ public interface ITrainingSessionRepository
 
     Task<SessionHistoryItem?> GetByIdAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         CancellationToken cancellationToken);
 }

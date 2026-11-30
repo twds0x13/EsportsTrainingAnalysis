@@ -210,13 +210,13 @@ public sealed class TrainingSessionTests
     public void Configuration_snapshot_must_be_a_json_object()
     {
         Assert.Throws<ArgumentException>(() => TrainingSession.Create(
-            Guid.NewGuid(), "user-1", ExerciseType.FixedTarget,
+            Guid.NewGuid(), Guid.Parse("11111111-1111-1111-1111-111111111111"), ExerciseType.FixedTarget,
             EndCondition.TargetCount(20), "v1", "[]", true, CreatedAt));
     }
 
     private static TrainingSession CreateSession(bool isStandard) => TrainingSession.Create(
         Guid.NewGuid(),
-        "user-1",
+        Guid.Parse("11111111-1111-1111-1111-111111111111"),
         ExerciseType.FixedTarget,
         EndCondition.TargetCount(20),
         isStandard ? "fixed-v1" : "custom-v1",

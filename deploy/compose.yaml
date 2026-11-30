@@ -29,6 +29,7 @@ services:
       ASPNETCORE_Kestrel__Certificates__Default__Path: /https/localhost.pfx
       ASPNETCORE_Kestrel__Certificates__Default__Password: ${ASPNETCORE_HTTPS_CERT_PASSWORD:?Run tools/setup-local-https.ps1 first}
       Authentication__Authority: ${AUTHORITY:-https://identity.example.invalid}
+      Authentication__LegacyIssuer: ${LEGACY_IDENTITY_ISSUER:-}
       Authentication__Audience: ${AUTH_AUDIENCE:-esports-training-api}
       ConnectionStrings__PostgreSQL: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-esports_training};Username=${POSTGRES_USER:-esports_dev};Password=${POSTGRES_PASSWORD:-local-only-change-me}"
     ports:

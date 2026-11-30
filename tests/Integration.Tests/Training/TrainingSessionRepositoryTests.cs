@@ -1,4 +1,6 @@
 using EsportsTraining.Application.Training;
+using EsportsTraining.Domain.Accounts;
+using EsportsTraining.Infrastructure.Accounts;
 using EsportsTraining.Domain.Training;
 using EsportsTraining.Infrastructure.Database;
 using EsportsTraining.Infrastructure.Training;
@@ -86,10 +88,10 @@ public sealed class TrainingSessionRepositoryTests
             await repository.CreateAsync(session, $"create-{session.Id:N}", CancellationToken.None);
 
             var wrongOwner = await repository.GetByIdAsync(
-                session.Id, "different-owner", CancellationToken.None);
+                session.Id, Guid.NewGuid(), CancellationToken.None);
             var appendWrongOwner = await repository.AppendConnectivityEventsAsync(
                 session.Id,
-                "different-owner",
+                Guid.NewGuid(),
                 new[]
                 {
                     new ConnectivityLogEvent(Guid.NewGuid(), 0, ConnectivityState.Connected, 0, session.CreatedAtUtc)
@@ -141,12 +143,12 @@ public sealed class TrainingSessionRepositoryTests
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__PostgreSQL")
             ?? Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION_STRING")
-            ?? "Host=localhost;Port=5432;Database=esports_training;Username=esports_dev;Password=local-only-change-me";
+            ?? "Host=127.0.0.1;Port=5432;Database=esports_training;Username=esports_dev;Password=local-only-change-me";
         var schemaName = $"migration_test_{Guid.NewGuid():N}";
         await using var adminDataSource = NpgsqlDataSource.Create(connectionString);
         try
         {
-            await using var probe = await adminDataSource.OpenConnectionAsync();
+            await using var probe = await adminDataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         }
         catch (NpgsqlException exception)
         {
@@ -155,10 +157,10 @@ public sealed class TrainingSessionRepositoryTests
 
         try
         {
-            await using (var connection = await adminDataSource.OpenConnectionAsync())
+            await using (var connection = await adminDataSource.OpenConnectionAsync(TestContext.Current.CancellationToken))
             await using (var createSchema = new NpgsqlCommand($"CREATE SCHEMA {schemaName};", connection))
             {
-                await createSchema.ExecuteNonQueryAsync();
+                await createSchema.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
             }
 
             var isolatedBuilder = new NpgsqlConnectionStringBuilder(connectionString)
@@ -170,37 +172,37 @@ public sealed class TrainingSessionRepositoryTests
             await initializer.InitializeAsync(CancellationToken.None);
             await initializer.InitializeAsync(CancellationToken.None);
 
-            await using var isolatedConnection = await isolatedDataSource.OpenConnectionAsync();
+            await using var isolatedConnection = await isolatedDataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
             await using var versionsCommand = new NpgsqlCommand(
                 "SELECT version FROM schema_migrations ORDER BY version;",
                 isolatedConnection);
-            await using var reader = await versionsCommand.ExecuteReaderAsync();
+            await using var reader = await versionsCommand.ExecuteReaderAsync(TestContext.Current.CancellationToken);
             var versions = new List<int>();
-            while (await reader.ReadAsync())
+            while (await reader.ReadAsync(TestContext.Current.CancellationToken))
             {
                 versions.Add(reader.GetInt32(0));
             }
 
-            Assert.Equal(new[] { 1, 2 }, versions);
+            Assert.Equal(new[] { 1, 2, 3 }, versions);
         }
         finally
         {
-            await using var cleanupConnection = await adminDataSource.OpenConnectionAsync();
+            await using var cleanupConnection = await adminDataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
             await using var dropSchema = new NpgsqlCommand($"DROP SCHEMA IF EXISTS {schemaName} CASCADE;", cleanupConnection);
-            await dropSchema.ExecuteNonQueryAsync();
+            await dropSchema.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
     }
 
     private static async Task WithRepository(
-        Func<PostgreSqlTrainingSessionRepository, string, Task> action)
+        Func<PostgreSqlTrainingSessionRepository, Guid, Task> action)
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__PostgreSQL")
             ?? Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION_STRING")
-            ?? "Host=localhost;Port=5432;Database=esports_training;Username=esports_dev;Password=local-only-change-me";
+            ?? "Host=127.0.0.1;Port=5432;Database=esports_training;Username=esports_dev;Password=local-only-change-me";
         await using var dataSource = NpgsqlDataSource.Create(connectionString);
         try
         {
-            await using var probe = await dataSource.OpenConnectionAsync();
+            await using var probe = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
         }
         catch (NpgsqlException exception)
         {
@@ -208,22 +210,24 @@ public sealed class TrainingSessionRepositoryTests
         }
 
         await new DatabaseInitializer(dataSource).InitializeAsync(CancellationToken.None);
-        var ownerId = $"integration-test-{Guid.NewGuid():N}";
+        var account = await new PostgreSqlAccountRepository(dataSource).ResolveAsync(
+            new ExternalIdentity("integration-test", Guid.NewGuid().ToString("N")), CancellationToken.None);
+        var ownerId = account.AccountId;
         try
         {
             await action(new PostgreSqlTrainingSessionRepository(dataSource), ownerId);
         }
         finally
         {
-            await using var connection = await dataSource.OpenConnectionAsync();
+            await using var connection = await dataSource.OpenConnectionAsync(TestContext.Current.CancellationToken);
             await using var command = new NpgsqlCommand(
-                "DELETE FROM training_sessions WHERE owner_id = @owner_id", connection);
+                "DELETE FROM training_sessions WHERE owner_id = @owner_id; DELETE FROM accounts WHERE account_id = @owner_id;", connection);
             command.Parameters.AddWithValue("owner_id", ownerId);
-            await command.ExecuteNonQueryAsync();
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
     }
 
-    private static TrainingSession NewSession(Guid id, string ownerId) => TrainingSession.Create(
+    private static TrainingSession NewSession(Guid id, Guid ownerId) => TrainingSession.Create(
         id,
         ownerId,
         ExerciseType.FixedTarget,

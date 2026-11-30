@@ -30,8 +30,9 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
             cancellationToken,
             forUpdate: true);
         if (conflictingId is not null &&
-            (!string.Equals(conflictingId.Value.OwnerId, session.OwnerId, StringComparison.Ordinal) ||
-             !string.Equals(conflictingId.Value.Fingerprint, requestFingerprint, StringComparison.Ordinal)))
+            (conflictingId.Value.OwnerId != session.OwnerId ||
+             !MatchesCreateFingerprint(conflictingId.Value.Fingerprint, requestFingerprint,
+                 session, conflictingId.Value.LegacyOwnerId)))
         {
             await transaction.RollbackAsync(cancellationToken);
             return new CreateSessionOutcome(CreateSessionStatus.Conflict, conflictingId.Value.Item);
@@ -86,8 +87,9 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
                 return new CreateSessionOutcome(CreateSessionStatus.Conflict, MapHistoryItem(session));
             }
 
-            if (!string.Equals(row.Value.OwnerId, session.OwnerId, StringComparison.Ordinal) ||
-                !string.Equals(row.Value.Fingerprint, requestFingerprint, StringComparison.Ordinal))
+            if (row.Value.OwnerId != session.OwnerId ||
+                !MatchesCreateFingerprint(row.Value.Fingerprint, requestFingerprint,
+                    session, row.Value.LegacyOwnerId))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new CreateSessionOutcome(CreateSessionStatus.Conflict, row.Value.Item);
@@ -102,7 +104,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
 
     public async Task<AppendConnectivityOutcome> AppendConnectivityEventsAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         IReadOnlyList<ConnectivityLogEvent> events,
         DateTimeOffset receivedAtUtc,
         CancellationToken cancellationToken)
@@ -110,7 +112,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var sessionRow = await ReadSessionAsync(connection, transaction, sessionId, cancellationToken, forUpdate: true);
-        if (sessionRow is null || !string.Equals(sessionRow.Value.OwnerId, ownerId, StringComparison.Ordinal))
+        if (sessionRow is null || sessionRow.Value.OwnerId != ownerId)
         {
             await transaction.RollbackAsync(cancellationToken);
             return new AppendConnectivityOutcome(AppendConnectivityStatus.NotFound, 0);
@@ -228,7 +230,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
 
     public async Task<CompleteSessionOutcome> CompleteAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         TrainingResult result,
         bool connectivityLogComplete,
         string requestFingerprint,
@@ -238,7 +240,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var existing = await ReadSessionAsync(connection, transaction, sessionId, cancellationToken, forUpdate: true);
-        if (existing is null || !string.Equals(existing.Value.OwnerId, ownerId, StringComparison.Ordinal))
+        if (existing is null || existing.Value.OwnerId != ownerId)
         {
             await transaction.RollbackAsync(cancellationToken);
             return new CompleteSessionOutcome(CompleteSessionStatus.NotFound, null);
@@ -246,7 +248,12 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
 
         if (!string.IsNullOrEmpty(existing.Value.ResultFingerprint))
         {
-            if (!string.Equals(existing.Value.ResultFingerprint, requestFingerprint, StringComparison.Ordinal))
+            if (!(string.Equals(existing.Value.ResultFingerprint, requestFingerprint, StringComparison.Ordinal) ||
+                 (existing.Value.LegacyOwnerId is not null && string.Equals(
+                     existing.Value.ResultFingerprint,
+                     TrainingSessionService.ComputeResultFingerprint(
+                         sessionId, ownerId, result, connectivityLogComplete, existing.Value.LegacyOwnerId),
+                     StringComparison.Ordinal))))
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new CompleteSessionOutcome(CompleteSessionStatus.Conflict, existing.Value.Item);
@@ -340,7 +347,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
     }
 
     public async Task<IReadOnlyList<SessionHistoryItem>> GetHistoryAsync(
-        string ownerId,
+        Guid ownerId,
         DateTimeOffset? fromUtc,
         DateTimeOffset? toUtc,
         int pageSize,
@@ -389,7 +396,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
 
     public async Task<SessionHistoryItem?> GetByIdAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         CancellationToken cancellationToken)
     {
         await using var connection = await _dataSource.OpenConnectionAsync(cancellationToken);
@@ -433,8 +440,14 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
         return item;
     }
 
-    private async Task<(string OwnerId, string Fingerprint, SessionLifecycle Lifecycle,
-        DateTimeOffset ExpiresAtUtc, string? ResultFingerprint, SessionHistoryItem Item)?> ReadSessionAsync(
+    private static bool MatchesCreateFingerprint(
+        string stored, string supplied, TrainingSession session, string? legacyOwnerId) =>
+        string.Equals(stored, supplied, StringComparison.Ordinal) ||
+        (legacyOwnerId is not null && string.Equals(stored,
+            TrainingSessionService.ComputeCreateFingerprint(session, legacyOwnerId), StringComparison.Ordinal));
+
+    private async Task<(Guid OwnerId, string Fingerprint, SessionLifecycle Lifecycle,
+        DateTimeOffset ExpiresAtUtc, string? ResultFingerprint, SessionHistoryItem Item, string? LegacyOwnerId)?> ReadSessionAsync(
         NpgsqlConnection connection,
         NpgsqlTransaction transaction,
         Guid sessionId,
@@ -449,7 +462,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
                    lifecycle, result_validity, invalid_reason_codes, ranking_scope, sync_status,
                    created_at_utc, expires_at_utc, started_at_utc, ended_at_utc,
                    result_submitted_at_utc, active_duration_ms, valid_click_count,
-                   invalid_click_count, exercise_metrics_json::text
+                   invalid_click_count, exercise_metrics_json::text, legacy_owner_id
             FROM training_sessions WHERE session_id = @session_id{suffix};
             """, connection, transaction);
         Add(command, "session_id", sessionId);
@@ -460,12 +473,13 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
         }
 
         return (
-            reader.GetString(0),
+            reader.GetGuid(0),
             reader.GetString(1),
             (SessionLifecycle)reader.GetInt16(2),
             reader.GetFieldValue<DateTimeOffset>(3),
             reader.IsDBNull(4) ? null : reader.GetString(4),
-            ReadHistoryItem(reader, offset: 5));
+            ReadHistoryItem(reader, offset: 5),
+            reader.IsDBNull(25) ? null : reader.GetString(25));
     }
 
     private async Task<TrainingSession?> LoadDomainSessionAsync(
@@ -487,7 +501,7 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
             return null;
         }
 
-        var ownerId = reader.GetString(0);
+        var ownerId = reader.GetGuid(0);
         var exercise = (ExerciseType)reader.GetInt16(1);
         var endType = (EndConditionType)reader.GetInt16(2);
         var endValue = reader.GetInt32(3);

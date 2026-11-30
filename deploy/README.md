@@ -56,3 +56,7 @@ docker compose --env-file .env -f deploy/compose.yaml down
 ```
 
 该命令停止容器并保留数据库卷。默认数据库凭据只供本机开发，不用于公开部署或生产环境。
+
+## 已有 session 的账号迁移
+
+启动新版 API 前检查数据库是否已有 session。`003_add_accounts.sql` 会保留数据、连接日志及原有请求重试语义，并将 owner 迁移为内部账号 UUID。库中已有 session 时，在本地 `.env` 设置 `LEGACY_IDENTITY_ISSUER` 为旧 access token 的准确 `iss`；空库无需此设置。旧 schema 未保存 issuer，因此不能从 Authority 地址自动推断。缺少必要配置时，启动会报错并回滚 migration；确认 issuer 后重新启动即可。整个过程保留 PostgreSQL volume，不使用 `down -v`。

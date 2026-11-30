@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Claims;
+using EsportsTraining.Api.Accounts;
 using System.Text.Json;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Domain.Training;
@@ -14,13 +14,16 @@ namespace EsportsTraining.Api.Controllers;
 public sealed class TrainingController : ControllerBase
 {
     private readonly TrainingSessionService _training;
+    private readonly CurrentAccount _currentAccount;
     private readonly ITrainingSessionRepository _sessions;
 
     public TrainingController(
         TrainingSessionService training,
-        ITrainingSessionRepository sessions)
+        ITrainingSessionRepository sessions,
+        CurrentAccount currentAccount)
     {
         _training = training;
+        _currentAccount = currentAccount;
         _sessions = sessions;
     }
 
@@ -55,7 +58,7 @@ public sealed class TrainingController : ControllerBase
         try
         {
             var result = await _training.CreateAsync(
-                GetOwnerId(),
+                await GetOwnerIdAsync(cancellationToken),
                 new CreateTrainingSessionCommand(
                     request.SessionId,
                     request.ExerciseType,
@@ -99,7 +102,7 @@ public sealed class TrainingController : ControllerBase
         Guid sessionId,
         CancellationToken cancellationToken)
     {
-        var item = await _sessions.GetByIdAsync(sessionId, GetOwnerId(), cancellationToken);
+        var item = await _sessions.GetByIdAsync(sessionId, await GetOwnerIdAsync(cancellationToken), cancellationToken);
         return item is null
             ? NotFound(Problem("Session not found."))
             : Ok(ToHistoryResponse(item));
@@ -121,7 +124,7 @@ public sealed class TrainingController : ControllerBase
                 item.ObservedAtUtc)).ToArray();
             var outcome = await _training.AppendConnectivityEventsAsync(
                 sessionId,
-                GetOwnerId(),
+                await GetOwnerIdAsync(cancellationToken),
                 events,
                 cancellationToken);
 
@@ -152,7 +155,7 @@ public sealed class TrainingController : ControllerBase
     {
         try
         {
-            var ownerId = GetOwnerId();
+            var ownerId = await GetOwnerIdAsync(cancellationToken);
             var pendingEvents = request.ConnectivityEvents.Select(item => new ConnectivityLogEvent(
                 item.EventId,
                 item.Sequence,
@@ -248,7 +251,7 @@ public sealed class TrainingController : ControllerBase
         }
 
         var items = await _sessions.GetHistoryAsync(
-            GetOwnerId(),
+            await GetOwnerIdAsync(cancellationToken),
             from,
             to,
             pageSize,
@@ -261,16 +264,8 @@ public sealed class TrainingController : ControllerBase
         return Ok(new SessionHistoryPage(items.Select(ToHistoryResponse).ToArray(), nextCursor));
     }
 
-    private string GetOwnerId()
-    {
-        var ownerId = User.FindFirstValue("sub") ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrWhiteSpace(ownerId))
-        {
-            throw new InvalidOperationException("The authenticated token does not contain a subject.");
-        }
-
-        return ownerId;
-    }
+    private async Task<Guid> GetOwnerIdAsync(CancellationToken cancellationToken) =>
+        (await _currentAccount.GetAsync(cancellationToken)).AccountId;
 
     private static SessionHistoryResponse ToHistoryResponse(SessionHistoryItem item) => new(
         item.SessionId,

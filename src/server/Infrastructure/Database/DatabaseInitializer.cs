@@ -1,4 +1,5 @@
 using Npgsql;
+using Microsoft.Extensions.Configuration;
 using System.Reflection;
 using System.Text.RegularExpressions;
 
@@ -7,10 +8,12 @@ namespace EsportsTraining.Infrastructure.Database;
 public sealed class DatabaseInitializer
 {
     private readonly NpgsqlDataSource _dataSource;
+    private readonly string? _legacyIssuer;
 
-    public DatabaseInitializer(NpgsqlDataSource dataSource)
+    public DatabaseInitializer(NpgsqlDataSource dataSource, IConfiguration? configuration = null)
     {
         _dataSource = dataSource;
+        _legacyIssuer = configuration?["Authentication:LegacyIssuer"];
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken)
@@ -28,6 +31,13 @@ public sealed class DatabaseInitializer
             """, connection, transaction))
         {
             await bootstrap.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var legacyIssuer = new NpgsqlCommand(
+            "SELECT set_config('esports.legacy_identity_issuer', @issuer, true);", connection, transaction))
+        {
+            legacyIssuer.Parameters.AddWithValue("issuer", _legacyIssuer ?? string.Empty);
+            await legacyIssuer.ExecuteNonQueryAsync(cancellationToken);
         }
 
         var resources = Assembly.GetExecutingAssembly()

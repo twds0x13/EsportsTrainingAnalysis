@@ -1,0 +1,100 @@
+using System.Security.Claims;
+using System.Text.Json;
+using EsportsTraining.Api.Accounts;
+using EsportsTraining.Api.Controllers;
+using EsportsTraining.Application.Accounts;
+using EsportsTraining.Application.Training;
+using EsportsTraining.Domain.Accounts;
+using EsportsTraining.Infrastructure.Accounts;
+using EsportsTraining.Infrastructure.Training;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace EsportsTraining.Integration.Tests.Accounts;
+
+public sealed class AccountApiTests
+{
+    [Fact]
+    public async Task Profile_exposes_only_public_fields_and_update_returns_400_or_429_as_applicable()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        using var services = new ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
+        var context = Context(services, "issuer", "subject");
+        var controller = AccountController(context, accounts);
+        var profile = Assert.IsType<AccountProfileResponse>(Assert.IsType<OkObjectResult>(
+            (await controller.GetProfile(CancellationToken.None)).Result).Value);
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(profile));
+        Assert.Equal(new[] { "Nickname", "NicknameUpdatedAtUtc" }, json.RootElement.EnumerateObject().Select(item => item.Name));
+        Assert.Equal("玩家", profile.Nickname);
+        Assert.Equal(400, Assert.IsType<ObjectResult>(await controller.UpdateNickname(
+            new UpdateNicknameRequest("bad\\name"), CancellationToken.None)).StatusCode);
+        Assert.Equal(400, Assert.IsType<ObjectResult>(await controller.UpdateNickname(
+            new UpdateNicknameRequest("bad\nname"), CancellationToken.None)).StatusCode);
+        var updated = Assert.IsType<AccountProfileResponse>(Assert.IsType<OkObjectResult>(await controller.UpdateNickname(
+            new UpdateNicknameRequest("  新昵称 😀  "), CancellationToken.None)).Value);
+        Assert.Equal("新昵称 😀", updated.Nickname);
+        controller = AccountController(Context(services, "issuer", "subject"), accounts);
+        var blocked = Assert.IsType<ObjectResult>(await controller.UpdateNickname(new UpdateNicknameRequest("another"), CancellationToken.None));
+        Assert.Equal(429, blocked.StatusCode);
+        Assert.InRange(int.Parse(controller.Response.Headers.RetryAfter.ToString()), 1, 30);
+    }
+
+    [Fact]
+    public async Task Sessions_use_internal_account_and_same_subject_from_another_issuer_has_no_access()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        using var services = new ServiceCollection().AddLogging().AddControllers().Services.BuildServiceProvider();
+        var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
+        var training = new TrainingSessionService(new ConfigurationCatalog(new ConfigurationBuilder().Build()), sessions, TimeProvider.System);
+        var context = Context(services, "issuer-a", "same-subject");
+        var controller = new TrainingController(training, sessions, Current(context, accounts))
+        {
+            ControllerContext = new ControllerContext { HttpContext = context }
+        };
+        var id = Guid.NewGuid();
+        Assert.IsType<CreatedAtActionResult>(await controller.CreateSession(
+            new CreateSessionRequest(id, "FixedTarget", "TargetCount", 20, null, null), CancellationToken.None));
+        var account = await accounts.ResolveAsync(new ExternalIdentity("issuer-a", "same-subject"), CancellationToken.None);
+        Assert.NotNull(await sessions.GetByIdAsync(id, account.AccountId, CancellationToken.None));
+        var other = Context(services, "issuer-b", "same-subject");
+        var otherController = new TrainingController(training, sessions, Current(other, accounts))
+        {
+            ControllerContext = new ControllerContext { HttpContext = other }
+        };
+        Assert.IsType<NotFoundObjectResult>(await otherController.GetSessionById(id, CancellationToken.None));
+        var history = Assert.IsType<OkObjectResult>(await otherController.GetHistory(null, null, null, cancellationToken: CancellationToken.None));
+        Assert.Empty(Assert.IsType<SessionHistoryPage>(history.Value).Items);
+    }
+
+    [Fact]
+    public async Task Current_account_requires_an_authenticated_principal_and_both_claims()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        using var services = new ServiceCollection().BuildServiceProvider();
+        var anonymous = new DefaultHttpContext { RequestServices = services };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Current(anonymous, accounts).GetAsync(CancellationToken.None));
+        var missingIssuer = Context(services, " ", "subject");
+        await Assert.ThrowsAsync<ArgumentException>(() => Current(missingIssuer, accounts).GetAsync(CancellationToken.None));
+        var missingSubject = Context(services, "issuer", " ");
+        await Assert.ThrowsAsync<ArgumentException>(() => Current(missingSubject, accounts).GetAsync(CancellationToken.None));
+        Assert.Equal(0, await database.CountAsync("accounts"));
+    }
+
+    private static DefaultHttpContext Context(IServiceProvider services, string issuer, string subject) => new()
+    {
+        RequestServices = services,
+        User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("iss", issuer), new Claim("sub", subject) }, "test"))
+    };
+
+    private static CurrentAccount Current(HttpContext context, IAccountRepository repository) =>
+        new(new HttpContextAccessor { HttpContext = context }, repository);
+
+    private static AccountController AccountController(HttpContext context, IAccountRepository repository) =>
+        new(Current(context, repository), repository) { ControllerContext = new ControllerContext { HttpContext = context } };
+}

@@ -1,4 +1,6 @@
 using EsportsTraining.Infrastructure.Health;
+using EsportsTraining.Application.Accounts;
+using EsportsTraining.Infrastructure.Accounts;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Infrastructure.Database;
 using EsportsTraining.Infrastructure.Training;
@@ -22,6 +24,7 @@ public static class DependencyInjection
         services.AddSingleton<ITrainingConfigurationCatalog, ConfigurationCatalog>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<ITrainingSessionRepository, PostgreSqlTrainingSessionRepository>();
+        services.AddScoped<IAccountRepository, PostgreSqlAccountRepository>();
         services.AddScoped<DatabaseInitializer>();
         services.AddHealthChecks()
             .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: new[] { "ready" });

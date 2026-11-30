@@ -9,7 +9,7 @@ public sealed class TrainingSession
 
     private TrainingSession(
         Guid id,
-        string ownerId,
+        Guid ownerId,
         ExerciseType exerciseType,
         EndCondition endCondition,
         string configurationVersion,
@@ -33,7 +33,7 @@ public sealed class TrainingSession
 
     public Guid Id { get; }
 
-    public string OwnerId { get; }
+    public Guid OwnerId { get; }
 
     public ExerciseType ExerciseType { get; }
 
@@ -79,7 +79,7 @@ public sealed class TrainingSession
 
     public static TrainingSession Create(
         Guid id,
-        string ownerId,
+        Guid ownerId,
         ExerciseType exerciseType,
         EndCondition endCondition,
         string configurationVersion,
@@ -92,7 +92,7 @@ public sealed class TrainingSession
             throw new ArgumentException("Session ID must not be empty.", nameof(id));
         }
 
-        if (string.IsNullOrWhiteSpace(ownerId))
+        if (ownerId == Guid.Empty)
         {
             throw new ArgumentException("Owner ID must not be empty.", nameof(ownerId));
         }

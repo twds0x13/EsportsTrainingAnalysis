@@ -26,7 +26,7 @@
 - 服务端不依赖 Unity 类型、场景对象或客户端程序集。
 - `shared/` 只承载跨端协议契约；训练和服务端业务规则分别归属各自模块。
 - 服务端初期按模块化单体组织。新增服务或基础设施以明确需求和可验证收益为依据。
-- 登录注册和 access token 签发由外部 OIDC/OAuth2 身份提供方承担；API 验证 JWT Bearer，以 subject claim 确定用户身份。
+- 登录注册和 access token 签发由外部 OIDC/OAuth2 身份提供方承担；API 验证 JWT Bearer，将已验证 token 的 `(iss, sub)` 唯一映射为内部账号 UUID；session owner 使用内部账号 ID，公开昵称单独保存。
 - API 与客户端连接统一使用 HTTPS；本地开发和 CI 使用受信任的临时开发证书，不提供 HTTP 降级路径。
 - 服务端项目依赖方向为 `Api -> Application, Infrastructure`、`Application -> Domain`、`Infrastructure -> Application, Domain`。
 - 客户端 C# 语言特性上限为 9.0；共享代码需使用 Unity 2022.3 支持的语言与 API 子集。

@@ -37,7 +37,7 @@ public sealed class TrainingSessionService
         _configurationCatalog.GetPublished();
 
     public async Task<CreateTrainingSessionResult?> CreateAsync(
-        string ownerId,
+        Guid ownerId,
         CreateTrainingSessionCommand command,
         CancellationToken cancellationToken)
     {
@@ -108,13 +108,7 @@ public sealed class TrainingSessionService
             snapshotJson,
             isStandard,
             now);
-        var fingerprint = Fingerprint(
-            command.SessionId,
-            ownerId,
-            exerciseType,
-            effectiveEndCondition,
-            configurationVersion,
-            CanonicalizeJson(snapshotJson));
+        var fingerprint = ComputeCreateFingerprint(session);
 
         var outcome = await _sessionRepository.CreateAsync(
             session,
@@ -126,7 +120,7 @@ public sealed class TrainingSessionService
 
     public Task<AppendConnectivityOutcome> AppendConnectivityEventsAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         IReadOnlyList<ConnectivityLogEvent> events,
         CancellationToken cancellationToken) =>
         _sessionRepository.AppendConnectivityEventsAsync(
@@ -138,7 +132,7 @@ public sealed class TrainingSessionService
 
     public Task<CompleteSessionOutcome> CompleteAsync(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         TrainingResult result,
         bool connectivityLogComplete,
         string requestFingerprint,
@@ -154,15 +148,16 @@ public sealed class TrainingSessionService
 
     public static string ComputeResultFingerprint(
         Guid sessionId,
-        string ownerId,
+        Guid ownerId,
         TrainingResult result,
-        bool connectivityLogComplete)
+        bool connectivityLogComplete,
+        string? legacyOwnerId = null)
     {
         var metricsJson = CanonicalizeJson(JsonSerializer.Serialize(result.Metrics.ExerciseMetrics));
         var canonical = string.Join(
             "\n",
             sessionId.ToString("D"),
-            ownerId,
+            legacyOwnerId ?? ownerId.ToString("D"),
             result.StartedAtUtc.ToString("O"),
             result.EndedAtUtc.ToString("O"),
             result.Metrics.ActiveDurationMs.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -174,23 +169,17 @@ public sealed class TrainingSessionService
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 
-    private static string Fingerprint(
-        Guid sessionId,
-        string ownerId,
-        ExerciseType exerciseType,
-        EndCondition endCondition,
-        string configurationVersion,
-        string snapshotJson)
+    public static string ComputeCreateFingerprint(TrainingSession session, string? legacyOwnerId = null)
     {
         var canonical = string.Join(
             "\n",
-            sessionId.ToString("D"),
-            ownerId,
-            exerciseType.ToString(),
-            endCondition.Type.ToString(),
-            endCondition.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            configurationVersion,
-            snapshotJson);
+            session.Id.ToString("D"),
+            legacyOwnerId ?? session.OwnerId.ToString("D"),
+            session.ExerciseType.ToString(),
+            session.EndCondition.Type.ToString(),
+            session.EndCondition.Value.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            session.ConfigurationVersion,
+            CanonicalizeJson(session.ConfigurationSnapshotJson));
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
     }
 

@@ -1,4 +1,5 @@
 using EsportsTraining.Infrastructure;
+using EsportsTraining.Api.Accounts;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Infrastructure.Database;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -13,6 +14,8 @@ builder.Logging.AddConsole();
 // Add services to the container.
 
 builder.Services.AddControllers();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<CurrentAccount>();
 builder.Services.AddScoped<TrainingSessionService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 
@@ -39,14 +42,19 @@ builder.Services
         options.MapInboundClaims = false;
         options.Events = new JwtBearerEvents
         {
-            OnTokenValidated = context =>
+            OnTokenValidated = async context =>
             {
-                if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value))
+                if (string.IsNullOrWhiteSpace(context.Principal?.FindFirst("sub")?.Value) ||
+                    string.IsNullOrWhiteSpace(context.Principal?.FindFirst("iss")?.Value) ||
+                    context.Principal.FindFirst("sub")!.Value.Contains('\0') ||
+                    context.Principal.FindFirst("iss")!.Value.Contains('\0'))
                 {
-                    context.Fail("The access token must contain a subject claim.");
+                    context.Fail("The access token must contain valid issuer and subject claims.");
+                    return;
                 }
 
-                return Task.CompletedTask;
+                await context.HttpContext.RequestServices.GetRequiredService<CurrentAccount>()
+                    .ResolveAsync(context.Principal!, context.HttpContext.RequestAborted);
             }
         };
     });
