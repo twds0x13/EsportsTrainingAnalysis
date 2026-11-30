@@ -27,4 +27,6 @@ WORKDIR /app
 ENV ASPNETCORE_URLS=https://+:8443
 EXPOSE 8443
 COPY --from=build /app/publish .
-ENTRYPOINT ["dotnet", "EsportsTraining.Api.dll"]
+COPY deploy/start-api.sh /usr/local/bin/start-api.sh
+RUN chmod +x /usr/local/bin/start-api.sh
+ENTRYPOINT ["/usr/local/bin/start-api.sh"]
