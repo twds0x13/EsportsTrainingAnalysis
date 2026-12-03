@@ -20,6 +20,15 @@ namespace EsportsTraining.Client.Persistence
         [JsonProperty("connectivityLogComplete")] public bool ConnectivityLogComplete { get; set; }
         [JsonProperty("syncStatus")] public string SyncStatus { get; set; } = "NotQueued";
         [JsonProperty("lastError")] public string LastError { get; set; }
+        [JsonProperty("apiBaseUrl")] public string ApiBaseUrl { get; set; }
+        [JsonProperty("session")] public Networking.SessionHistoryResponse Session { get; set; }
+        [JsonProperty("submission")] public Networking.SubmitSessionResultRequest Submission { get; set; }
+        [JsonProperty("checkpointAtUtc")] public DateTimeOffset? CheckpointAtUtc { get; set; }
+        [JsonProperty("checkpointActiveMs")] public long CheckpointActiveMs { get; set; }
+        [JsonProperty("checkpointHits")] public long CheckpointHits { get; set; }
+        [JsonProperty("checkpointMisses")] public long CheckpointMisses { get; set; }
+        [JsonProperty("checkpointStartedAtUtc")] public DateTimeOffset? CheckpointStartedAtUtc { get; set; }
+        [JsonProperty("wasInterrupted")] public bool WasInterrupted { get; set; }
     }
 
     public sealed class LocalSessionFileStore
@@ -90,6 +99,24 @@ namespace EsportsTraining.Client.Persistence
             }
 
             throw new InvalidDataException("Session data is invalid and no backup is available.", primaryError);
+        }
+
+        public List<LocalSessionRecord> LoadAll(string accountKey, out string warning)
+        {
+            var directory = Path.GetDirectoryName(GetPath(accountKey, Guid.Empty));
+            var records = new List<LocalSessionRecord>(); warning = null;
+            if (!Directory.Exists(directory)) return records;
+            var ids = new HashSet<Guid>();
+            foreach (var file in Directory.GetFiles(directory, "*.json*"))
+            {
+                var name = Path.GetFileName(file);
+                if (name.EndsWith(".bak", StringComparison.Ordinal)) name = name.Substring(0,name.Length-4);
+                if (!name.EndsWith(".json",StringComparison.Ordinal)) continue;
+                Guid id; if (!Guid.TryParse(name.Substring(0,name.Length-5),out id) || !ids.Add(id)) continue;
+                try { var record = Load(accountKey,id); if(record!=null) records.Add(record); }
+                catch (Exception exception) { warning = "Some local records could not be recovered: " + exception.Message; }
+            }
+            return records;
         }
 
         private LocalSessionRecord Read(string path, string accountKey, Guid sessionId)

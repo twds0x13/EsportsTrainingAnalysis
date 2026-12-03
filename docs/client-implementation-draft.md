@@ -1,8 +1,8 @@
 # Unity 客户端实现草稿
 
-- 整理日期：2026-11-30。
-- 状态：客户端第一批基础设施与可操作启动界面已实现并完成本地验证；固定靶完整训练链路尚未开始。
-- 当前阶段：已锁定直接依赖；完成 API DTO/HTTP、页面流和弹窗管理、启动 UI、配置查询与空态、本地设置/session 文件恢复、单调与 UTC 时间源；外部身份提供方和真实服务联调仍待配置。
+- 整理日期：2026-12-03。
+- 状态：客户端基础设施与启动界面、Keycloak 浏览器登录及自助注册已实现并完成本地验证；固定靶完整训练链路、结算、历史与分项排行榜已实现，当前试运行入口见 [固定靶试玩与闭环](fixed-target-trial.md)。
+- 当前阶段：已锁定直接依赖；完成 API DTO/HTTP、页面流和弹窗管理、启动 UI、配置查询与空态、本地设置/session 文件恢复、单调与 UTC 时间源；本地 Keycloak OIDC Authorization Code + PKCE 登录、注册与受保护 API 联调已通过。
 - 目标：先打通一次固定靶训练从在线创建到结果落盘、上传和恢复的完整链路，再扩展其他训练与业务页面。
 
 ## 1. 接续入口与当前基线
@@ -18,9 +18,9 @@
 - [独立标准配置文件](training-configuration-files.md)
 - [本地 HTTPS 部署](../deploy/README.md)
 
-客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。`Startup` 场景已重建为相机与 `StartupApplication` 入口；运行时创建 uGUI 页面、Input System 事件系统、设置弹窗和缓动动画。页面路由由 `PageFlow` 校验，配置页通过当前 API 查询标准配置。固定靶、移动靶、反应靶和登录 UI 尚未实现。
+客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。`Startup` 场景已重建为相机与 `StartupApplication` 入口；运行时创建 uGUI 页面、Input System 事件系统、设置弹窗和缓动动画。页面路由由 `PageFlow` 校验，配置页通过当前 API 查询标准配置。固定靶、移动靶、账号资料和成绩展示尚未实现；登录和注册入口已实现。
 
-服务端已实现账号、session、配置目录、历史与排行榜 API。配置查询端点受 JWT 保护；客户端仅从环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入联调 token，不保存 token。标准配置目录目前为空，实际 OIDC 提供方尚待配置。最近检查时本地 PostgreSQL 18 容器健康，但 API 容器未运行，`localhost:5080` 无监听，因此尚未完成实时 API/证书联调。
+服务端已实现账号、session、配置目录、历史与排行榜 API。配置查询端点受 JWT 保护；客户端采用浏览器 OIDC + PKCE，并保留环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 作为开发备用入口，token 只存于内存。标准配置目录已发布两套固定靶试玩配置。本地 OIDC 联调使用 Keycloak，外部 issuer、JWKS、audience、PKCE 注册/登录和受保护 API 已完成验证。
 
 客户端设置保存在 `Application.persistentDataPath/client-settings.json`，只含 API Base URL；session 文件按账号哈希分区，主文件损坏时恢复 `.bak`。时间基础设施使用单调时钟测量经过时间、UTC 时钟记录绝对观测时刻；显示精度分层和训练计时规则留到对应业务批次落实。
 
@@ -135,7 +135,7 @@
 
 ### 第四批：完整产品流程
 
-完成实际登录联调、账号设置、个人历史、全局榜、本地榜、护眼持续状态及 Windows/Linux 构建验证。登录提供方可更早接入，不要求等到本批才完成认证。
+完成账号设置、个人历史、全局榜、本地榜、护眼持续状态及 Windows/Linux 构建验证；Keycloak 登录和注册联调已提前完成。
 
 验收：账号切换隔离、护眼跨重启恢复、分页查询和榜单显示可用；关键交互在目标平台实际运行。
 
@@ -144,10 +144,10 @@
 ## 11. 尚待落实的选择
 
 - 记录直接依赖的许可证与分发要求。
-- 实际身份提供方、桌面登录回调方式及正式令牌安全存储；当前只提供不落盘的环境变量联调入口。
+- 正式身份提供方选择及发行配置、正式令牌安全存储；当前 Keycloak 本地认证采用 loopback PKCE，开发环境环境变量 token 入口仍保留。
 - 固定靶训练空间单位、鼠标灵敏度、目标尺寸、区域、速度及采样参数。
 - 文件 schema 升级及应用异常退出后的恢复策略。
-- API 容器可用且提供有效 token 后，验证 TLS、健康检查、配置读取和空配置提示的真实服务路径。
+- Linux 实机的输入、浏览器回调和独立程序构建验证（Windows 本地闭环已验证）。
 
 客户端第一批代码级验收已完成。Unity 2022.3.62f3 完成导入/编译；EditMode 7 项与 PlayMode 启动交互冒烟 1 项均通过。接下来进入固定靶纵向链路；其正式配置和真实上传联调依赖训练参数与身份提供方决定。
 
@@ -179,3 +179,15 @@
 ### 后续入口
 
 先检查当前 Git 状态并保留本轮未提交改动。API 和有效联调 token 可用后，验证启动页健康检查与配置读取；正式标准配置仍需训练参数确定。随后进入固定靶训练纵向链路，包括训练时钟、暂停与有效时长、指标、session 本地落盘及上传恢复。
+
+## 13. OIDC 注册与登录（2026-12-01）
+
+- 在训练配置卡片增加 `Create account` 按钮；Keycloak 使用 `prompt=create` 打开自助注册页面。注册成功后沿现有 loopback callback 与 Authorization Code + PKCE 流程换取 access token，并刷新训练配置。
+- `Sign in with Keycloak` 保持供已有账号使用；认证中禁用两个按钮。即使进程通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入开发 token，也可主动注册/登录；成功后会以新的 OIDC token 替换当前 API token provider。
+- Keycloak 初始化脚本为新建和已存在的本地 realm 开启 `registrationAllowed`。
+- Unity EditMode 7/7、PlayMode 1/1；Keycloak 新用户注册、loopback state 校验、PKCE token 交换、受保护 API 请求和新用户再次登录均通过。测试用户已清理。
+
+
+## 14. 固定靶完整闭环（2026-12-03）
+
+本轮覆盖首套试玩配置、在线创建 session、九宫格静止单靶、自由视角/禁止位移、倒计时与目标数模式、暂停与提前结束、原始指标结算、账号分区本地文件、上传与幂等重试、历史详情/日期分页、全局与本地分项榜、昵称设置和退出键重绑。参数与操作以 [固定靶试玩与闭环](fixed-target-trial.md) 为准。后续重点是根据试玩反馈调整新配置版本与界面，以及移动靶、反应靶和护眼功能。

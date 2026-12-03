@@ -27,6 +27,42 @@ namespace EsportsTraining.Client.Networking
 
         public IEnumerator Login(Action<string> onSuccess, Action<string> onFailure)
         {
+            return Authenticate(false, onSuccess, onFailure);
+        }
+
+        public IEnumerator Register(Action<string> onSuccess, Action<string> onFailure)
+        {
+            return Authenticate(true, onSuccess, onFailure);
+        }
+
+        private IEnumerator Authenticate(bool register, Action<string> onSuccess, Action<string> onFailure)
+        {
+            var login = LoginCore(register, onSuccess, onFailure);
+            using (var lifetime = (IDisposable)login)
+            {
+                while (true)
+                {
+                    bool hasNext;
+                    // Advance inside the catch boundary; yield outside it to keep the iterator legal.
+                    try { hasNext = login.MoveNext(); }
+                    catch (HttpListenerException exception)
+                    {
+                        onFailure?.Invoke("Could not open the local OIDC callback: " + exception.Message);
+                        yield break;
+                    }
+                    catch (Exception exception)
+                    {
+                        onFailure?.Invoke("OIDC login failed: " + exception.Message);
+                        yield break;
+                    }
+                    if (!hasNext) yield break;
+                    yield return login.Current;
+                }
+            }
+        }
+
+        private IEnumerator LoginCore(bool register, Action<string> onSuccess, Action<string> onFailure)
+        {
             DiscoveryDocument discovery = null;
             using (var discoveryRequest = UnityWebRequest.Get(_authority + "/.well-known/openid-configuration"))
             {
@@ -64,6 +100,7 @@ namespace EsportsTraining.Client.Networking
                     "&state=" + Uri.EscapeDataString(state) +
                     "&code_challenge=" + Uri.EscapeDataString(PkceUtility.CreateCodeChallenge(verifier)) +
                     "&code_challenge_method=S256";
+                if (register) authorizationUrl += "&prompt=create";
                 Application.OpenURL(authorizationUrl);
 
                 var callbackTask = listener.GetContextAsync();
@@ -106,8 +143,6 @@ namespace EsportsTraining.Client.Networking
                     onSuccess?.Invoke(tokenResponse.AccessToken);
                 }
             }
-            catch (HttpListenerException exception) { onFailure?.Invoke("Could not open the local OIDC callback: " + exception.Message); }
-            catch (Exception exception) { onFailure?.Invoke("OIDC login failed: " + exception.Message); }
             finally
             {
                 if (listener.IsListening) listener.Stop();

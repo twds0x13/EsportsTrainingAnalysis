@@ -12,7 +12,7 @@ using UnityEngine.UI;
 
 namespace EsportsTraining.Client.Core
 {
-    public sealed class StartupApplication : MonoBehaviour
+    public sealed partial class StartupApplication : MonoBehaviour
     {
         private static readonly Color BackgroundColor = new Color(0.055f, 0.075f, 0.10f, 1f);
         private static readonly Color PanelColor = new Color(0.10f, 0.13f, 0.17f, 1f);
@@ -26,14 +26,18 @@ namespace EsportsTraining.Client.Core
         private ApiClient _api;
         private IAccessTokenProvider _tokenProvider;
         private Canvas _canvas;
+        private CanvasGroup _loginGroup;
         private CanvasGroup _homeGroup;
         private CanvasGroup _configGroup;
-        private CanvasGroup _settingsOverlayGroup;
+        private CanvasGroup _settingsGroup;
         private InputField _apiUrlInput;
+        private Text _loginStatus;
         private Text _serviceStatus;
         private Text _configurationSummary;
         private Text _configurationList;
         private Text _settingsError;
+        private Button _signInButton;
+        private Button _registerButton;
         private Coroutine _readinessRequest;
         private Coroutine _configurationRequest;
         private Coroutine _loginRequest;
@@ -46,7 +50,7 @@ namespace EsportsTraining.Client.Core
         private void Start()
         {
             BuildInterface();
-            AnimateControls(_homeGroup, true);
+
             _settingsStore = new ClientSettingsStore(System.IO.Path.Combine(Application.persistentDataPath, "client-settings.json"));
             try
             {
@@ -68,18 +72,23 @@ namespace EsportsTraining.Client.Core
             {
                 _tokenProvider = new StaticAccessTokenProvider(developmentToken);
             }
+            ApplyDisplaySettings();
             _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
             _apiUrlInput.text = _settings.ApiBaseUrl;
-            RefreshServiceAndConfigurations();
-        }
-
-        private void Update()
-        {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame && _flow.Overlays.Count > 0)
+            InitializeTrainingWorkflow();
+            if (!string.IsNullOrWhiteSpace(developmentToken))
             {
-                CloseSettings();
+                SetGroupVisible(_loginGroup, false);
+                SetGroupVisible(_homeGroup, true);
+                AnimateControls(_homeGroup, true);
+                RefreshServiceAndConfigurations();
             }
         }
+
+        private void Update() { UpdateTrainingWorkflow(); UpdateLetterboxBars(); }
+        private void OnApplicationFocus(bool focused) { if (!focused) PauseForFocusLoss(); }
+        private void OnApplicationPause(bool paused) { if (paused) PauseForFocusLoss(); }
+        private void OnApplicationQuit() { PreserveInterruptedRound(); }
 
         private void OnDestroy()
         {
@@ -87,6 +96,7 @@ namespace EsportsTraining.Client.Core
             if (_pageExitMotion.IsActive()) _pageExitMotion.Cancel();
             if (_overlayMotion.IsActive()) _overlayMotion.Cancel();
             CancelAllControlMotions();
+            DisposeArena();
         }
 
         private void BuildInterface()
@@ -104,12 +114,30 @@ namespace EsportsTraining.Client.Core
             var background = CreateRect("Background", canvasObject.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             SetImage(background.gameObject, BackgroundColor);
 
+            _loginGroup = BuildLoginPage(canvasObject.transform);
             _homeGroup = BuildHomePage(canvasObject.transform);
             _configGroup = BuildConfigurationPage(canvasObject.transform);
-            _settingsOverlayGroup = BuildSettingsOverlay(canvasObject.transform);
-            SetGroupVisible(_homeGroup, true);
+            _settingsGroup = BuildSettingsPage(canvasObject.transform);
+            BuildTrainingWorkflow(canvasObject.transform);
+            BuildLetterboxBars(canvasObject.transform);
+            SetGroupVisible(_loginGroup, true);
+            SetGroupVisible(_homeGroup, false);
             SetGroupVisible(_configGroup, false);
-            SetGroupVisible(_settingsOverlayGroup, false);
+            SetGroupVisible(_settingsGroup, false);
+        }
+
+        private CanvasGroup BuildLoginPage(Transform parent)
+        {
+            var page = CreateRect("Login Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var group = page.gameObject.AddComponent<CanvasGroup>();
+            CreateText(page, "ESPORTS TRAINING ANALYSIS", 34, FontStyle.Bold, Color.white, new Vector2(0f, 170f), new Vector2(1000f, 70f), TextAnchor.MiddleCenter);
+            var card = CreateRect("Login Card", page, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(620f, 360f), Vector2.zero);
+            SetImage(card.gameObject, PanelColor);
+            CreateText(card, "Sign in to continue", 26, FontStyle.Bold, Color.white, new Vector2(0f, 105f), new Vector2(500f, 52f), TextAnchor.MiddleCenter);
+            _loginStatus = CreateText(card, "Use your Keycloak account to access training.", 16, FontStyle.Normal, MutedColor, new Vector2(0f, 45f), new Vector2(520f, 72f), TextAnchor.MiddleCenter);
+            _signInButton = CreateButton(card, "Sign in with Keycloak", new Vector2(0f, -45f), new Vector2(380f, 54f), AccentColor, SignInWithKeycloak);
+            _registerButton = CreateButton(card, "Create account", new Vector2(0f, -115f), new Vector2(380f, 50f), new Color(.18f, .23f, .29f), RegisterWithKeycloak);
+            return group;
         }
 
         private CanvasGroup BuildHomePage(Transform parent)
@@ -139,27 +167,27 @@ namespace EsportsTraining.Client.Core
             SetImage(card.gameObject, PanelColor);
             CreateButton(card, "Back", new Vector2(-410f, 255f), new Vector2(150f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), GoHome);
             CreateText(card, "Training configurations", 28, FontStyle.Bold, Color.white, new Vector2(0f, 250f), new Vector2(620f, 60f), TextAnchor.MiddleCenter);
-            _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 5f), new Vector2(880f, 390f), TextAnchor.UpperCenter);
+            _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 174f), new Vector2(880f, 55f), TextAnchor.UpperCenter);
             _configurationList.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _configurationList.verticalOverflow = VerticalWrapMode.Overflow;
-            CreateButton(card, "Sign in with Keycloak", new Vector2(-150f, -260f), new Vector2(280f, 48f), AccentColor, SignInWithKeycloak);
-            CreateButton(card, "Refresh", new Vector2(150f, -260f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
+            _configurationList.verticalOverflow = VerticalWrapMode.Truncate;
+            BuildTrainingSetupControls(card);
+            CreateButton(card, "Refresh", new Vector2(0f, -260f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
             return group;
         }
 
-        private CanvasGroup BuildSettingsOverlay(Transform parent)
+        private CanvasGroup BuildSettingsPage(Transform parent)
         {
-            var overlay = CreateRect("Settings Overlay", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            SetImage(overlay.gameObject, new Color(0f, 0f, 0f, 0.78f));
+            var overlay = CreateRect("Settings Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            SetImage(overlay.gameObject, BackgroundColor);
             var group = overlay.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Settings Card", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(760f, 390f), Vector2.zero);
+            var card = CreateRect("Settings Card", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 720f), Vector2.zero);
             SetImage(card.gameObject, PanelColor);
-            CreateText(card, "Client settings", 27, FontStyle.Bold, Color.white, new Vector2(0f, 135f), new Vector2(640f, 54f), TextAnchor.MiddleCenter);
-            CreateText(card, "API base URL (HTTPS). Access token comes from ESPORTS_TRAINING_ACCESS_TOKEN.", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 70f), new Vector2(620f, 32f), TextAnchor.MiddleLeft);
-            _apiUrlInput = CreateInputField(card, new Vector2(0f, 20f), new Vector2(620f, 48f));
-            _settingsError = CreateText(card, "", 13, FontStyle.Normal, new Color(1f, 0.48f, 0.39f, 1f), new Vector2(0f, -35f), new Vector2(620f, 36f), TextAnchor.MiddleCenter);
-            CreateButton(card, "Save", new Vector2(-145f, -115f), new Vector2(230f, 50f), AccentColor, SaveSettings);
-            CreateButton(card, "Cancel", new Vector2(145f, -115f), new Vector2(230f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), CloseSettings);
+            CreateText(card, "Client settings", 27, FontStyle.Bold, Color.white, new Vector2(0f, 315f), new Vector2(800f, 54f), TextAnchor.MiddleCenter);
+            CreateText(card, "Display, training input and service settings", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 275f), new Vector2(800f, 30f), TextAnchor.MiddleCenter);
+            BuildSettingsEntries(card);
+            _settingsError = CreateText(card, "", 13, FontStyle.Normal, new Color(1f, 0.48f, 0.39f, 1f), new Vector2(0f, -285f), new Vector2(850f, 36f), TextAnchor.MiddleCenter);
+            CreateButton(card, "Save", new Vector2(-145f, -320f), new Vector2(230f, 50f), AccentColor, SaveSettings);
+            CreateButton(card, "Back", new Vector2(145f, -320f), new Vector2(230f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), CloseSettings);
             return group;
         }
 
@@ -172,6 +200,7 @@ namespace EsportsTraining.Client.Core
 
         private void RefreshServiceAndConfigurations()
         {
+            if (!IsAuthenticated()) return;
             if (_api == null) return;
             RefreshReadiness();
             RefreshConfigurations();
@@ -186,9 +215,15 @@ namespace EsportsTraining.Client.Core
                 error => { _serviceStatus.text = "Service is unavailable (" + error.StatusCode + "): " + error.Message; _readinessRequest = null; }));
         }
 
+        private bool IsAuthenticated()
+        {
+            return _tokenProvider != null && !string.IsNullOrWhiteSpace(_tokenProvider.GetAccessToken());
+        }
+
         private void RefreshConfigurations()
         {
-            if (_api == null) return;
+            if (!IsAuthenticated()) return;
+            if (_api == null || _loginRequest != null) return;
             if (_configurationRequest != null) StopCoroutine(_configurationRequest);
             _configurationList.text = "Loading configurations...";
             _configurationSummary.text = "Loading published training configurations...";
@@ -196,6 +231,7 @@ namespace EsportsTraining.Client.Core
                 configurations =>
                 {
                     _configurationRequest = null;
+                    InstallConfigurations(configurations);
                     if (configurations == null || configurations.Length == 0)
                     {
                         _configurationList.text = "No standard configurations are published yet.\n\nThis is expected until training parameters are finalized.";
@@ -208,14 +244,14 @@ namespace EsportsTraining.Client.Core
                     {
                         lines.Add(item.ExerciseType + "  |  " + item.EndConditionType + " " + item.EndConditionValue + "  |  " + item.Version);
                     }
-                    _configurationList.text = string.Join("\n\n", lines.ToArray());
+                    _configurationList.text = "Select a published preset below, or customize it for local-only results.";
                     _configurationSummary.text = configurations.Length + " published configuration(s) available.";
                 },
                 error =>
                 {
                     _configurationRequest = null;
                     _configurationList.text = error.StatusCode == 401
-                        ? "Sign in with Keycloak or set ESPORTS_TRAINING_ACCESS_TOKEN before starting Unity.\n\n" + error.Message
+                        ? "Create an account or sign in with Keycloak. For development, you can also set ESPORTS_TRAINING_ACCESS_TOKEN before starting Unity.\n\n" + error.Message
                         : "Could not load configurations.\n" + error.Message;
                     _configurationSummary.text = "Configuration request failed (" + error.StatusCode + ").";
                 }));
@@ -223,18 +259,30 @@ namespace EsportsTraining.Client.Core
 
         private void SignInWithKeycloak()
         {
-            if (_mutableTokenProvider == null)
-            {
-                _configurationList.text = "A static development token is already active.";
-                return;
-            }
+            AuthenticateWithKeycloak(false);
+        }
 
+        private void RegisterWithKeycloak()
+        {
+            AuthenticateWithKeycloak(true);
+        }
+
+        private void AuthenticateWithKeycloak(bool register)
+        {
             if (_loginRequest != null) return;
-            _configurationSummary.text = "Waiting for Keycloak login in the browser...";
-            _configurationList.text = "A browser window will open for Keycloak login. Complete login there and return to the client.";
+            if (_configurationRequest != null)
+            {
+                StopCoroutine(_configurationRequest);
+                _configurationRequest = null;
+            }
+            _signInButton.interactable = false;
+            _registerButton.interactable = false;
+            _loginStatus.text = register
+                ? "Create your account in the browser. Registration will sign you in and return you to the client."
+                : "A browser window will open for Keycloak login. Complete login there and return to the client.";
 
             var authority = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_AUTHORITY");
-            if (string.IsNullOrWhiteSpace(authority)) authority = "https://host.docker.internal:8443/realms/esports";
+            if (string.IsNullOrWhiteSpace(authority)) authority = "https://localhost:8443/realms/esports";
             var clientId = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_CLIENT_ID");
             if (string.IsNullOrWhiteSpace(clientId)) clientId = "esports-training-client";
             var redirectPortText = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_REDIRECT_PORT");
@@ -242,24 +290,42 @@ namespace EsportsTraining.Client.Core
             if (!int.TryParse(redirectPortText, out redirectPort)) redirectPort = 49152;
 
             var login = new OidcPkceLogin(authority, clientId, redirectPort);
-            _loginRequest = StartCoroutine(login.Login(
-                token =>
+            Action<string> onSuccess = token =>
+            {
+                CompleteAuthentication();
+                if (_mutableTokenProvider == null)
                 {
-                    _loginRequest = null;
-                    _mutableTokenProvider.SetAccessToken(token);
-                    _configurationSummary.text = "Keycloak login succeeded.";
-                    RefreshConfigurations();
-                },
-                error =>
-                {
-                    _loginRequest = null;
-                    _configurationSummary.text = "Keycloak login failed.";
-                    _configurationList.text = error;
-                }));
+                    _mutableTokenProvider = new MutableAccessTokenProvider();
+                    _tokenProvider = _mutableTokenProvider;
+                    _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
+                }
+                _mutableTokenProvider.SetAccessToken(token);
+                InvalidateAccount();
+                _loginGroup.gameObject.SetActive(false);
+                SetGroupVisible(_homeGroup, true);
+                AnimateControls(_homeGroup, true);
+                RefreshServiceAndConfigurations();
+            };
+            Action<string> onFailure = error =>
+            {
+                CompleteAuthentication();
+                _loginStatus.text = (register ? "Account registration failed. " : "Keycloak login failed. ") + error;
+            };
+            _loginRequest = StartCoroutine(register
+                ? login.Register(onSuccess, onFailure)
+                : login.Login(onSuccess, onFailure));
+        }
+
+        private void CompleteAuthentication()
+        {
+            _loginRequest = null;
+            _signInButton.interactable = true;
+            _registerButton.interactable = true;
         }
 
         private void OpenConfigurations()
         {
+            if (!IsAuthenticated()) return;
             if (!_flow.TryNavigate(AppPage.TrainingSetup)) return;
             SetPage(_homeGroup, _configGroup);
         }
@@ -276,12 +342,15 @@ namespace EsportsTraining.Client.Core
             if (_pageExitMotion.IsActive()) _pageExitMotion.Cancel();
             CancelControlMotions(outgoing);
             CancelControlMotions(incoming);
-            AnimateControls(outgoing, false);
-            AnimateControls(incoming, true);
+
+            // Activate the incoming page before binding control animations. LitMotion motions
+            // attached to inactive controls may be cancelled before their first update.
             incoming.gameObject.SetActive(true);
             incoming.alpha = 0f;
             incoming.interactable = true;
             incoming.blocksRaycasts = true;
+            AnimateControls(outgoing, false);
+            AnimateControls(incoming, true);
             _pageEnterMotion = LMotion.Create(0f, 1f, 0.28f).WithEase(Ease.OutCubic)
                 .Bind(value => incoming.alpha = value).AddTo(this);
             outgoing.interactable = false;
@@ -293,30 +362,20 @@ namespace EsportsTraining.Client.Core
 
         private void OpenSettings()
         {
-            if (!_flow.TryOpenOverlay(OverlayKind.Settings)) return;
-            _settingsError.text = _settingsLoadWarning ?? "";
+            if (!IsAuthenticated()) return;
+            _capturingKey = false;
+            _exitKeyDraft = _settings.ExitKey;
+            _sensitivityDraft = _settings.MouseSensitivity;
             _apiUrlInput.text = _settings.ApiBaseUrl;
-            _settingsOverlayGroup.gameObject.SetActive(true);
-            AnimateControls(_settingsOverlayGroup, true);
-            _settingsOverlayGroup.alpha = 0f;
-            _settingsOverlayGroup.interactable = true;
-            _settingsOverlayGroup.blocksRaycasts = true;
-            if (_overlayMotion.IsActive()) _overlayMotion.Cancel();
-            _overlayMotion = LMotion.Create(0f, 1f, 0.16f).WithEase(Ease.OutCubic)
-                .Bind(value => _settingsOverlayGroup.alpha = value).AddTo(this);
+            SelectSettingsValues();
+            NavigateTo(AppPage.Settings);
         }
 
         private void CloseSettings()
         {
-            OverlayKind closed;
-            if (!_flow.TryCloseTopOverlay(out closed) || closed != OverlayKind.Settings) return;
-            _settingsOverlayGroup.interactable = false;
-            CancelControlMotions(_settingsOverlayGroup);
-            AnimateControls(_settingsOverlayGroup, false);
-            if (_overlayMotion.IsActive()) _overlayMotion.Cancel();
-            _overlayMotion = LMotion.Create(_settingsOverlayGroup.alpha, 0f, 0.14f).WithEase(Ease.OutCubic)
-                .WithOnComplete(() => { _settingsOverlayGroup.gameObject.SetActive(false); _settingsOverlayGroup.blocksRaycasts = false; })
-                .Bind(value => _settingsOverlayGroup.alpha = value).AddTo(this);
+            _capturingKey = false;
+            if (_flow.CurrentPage != AppPage.Settings) return;
+            NavigateTo(AppPage.Home);
         }
 
         private void CancelControlMotions(CanvasGroup owner)
@@ -361,7 +420,7 @@ namespace EsportsTraining.Client.Core
                 }
 
                 var targetAlpha = entering ? 1f : 0f;
-                var delay = entering ? index * 0.035f : 0f;
+                var delay = entering ? Mathf.Min(index * 0.025f, 0.06f) : 0f;
                 var motion = LMotion.Create(group.alpha, targetAlpha, 0.18f)
                     .WithDelay(delay)
                     .WithEase(Ease.OutCubic)
@@ -381,11 +440,13 @@ namespace EsportsTraining.Client.Core
         {
             try
             {
-                var next = new ClientSettings { ApiBaseUrl = _apiUrlInput.text };
+                var next = new ClientSettings { ApiBaseUrl = _apiUrlInput.text, ExitKey = _exitKeyDraft, MouseSensitivity = _sensitivityDraft, FullscreenMode = FullscreenModeValue(), ResolutionWidth = SelectedResolutionWidth(), ResolutionHeight = SelectedResolutionHeight(), FrameRate = SelectedFrameRate() };
                 _settingsStore.Save(next);
                 _settings = next;
+                InvalidateAccount();
                 _settingsLoadWarning = null;
                 _settingsError.text = "";
+                ApplyDisplaySettings();
                 _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
                 CloseSettings();
                 RefreshServiceAndConfigurations();
@@ -423,6 +484,7 @@ namespace EsportsTraining.Client.Core
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.text = value;
             text.fontSize = fontSize;
+            text.supportRichText = false;
             text.fontStyle = style;
             text.color = color;
             text.alignment = alignment;

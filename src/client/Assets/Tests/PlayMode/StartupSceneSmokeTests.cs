@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
 using EsportsTraining.Client.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -21,6 +23,7 @@ namespace EsportsTraining.Client.Tests
             yield return null;
 
             var root = GameObject.Find("Startup Application");
+            var app = root == null ? null : root.GetComponent<StartupApplication>();
             Assert.IsNotNull(root);
             Assert.IsNotNull(root.GetComponent<StartupApplication>());
             Assert.IsNotNull(root.GetComponentInChildren<Canvas>());
@@ -30,16 +33,55 @@ namespace EsportsTraining.Client.Tests
             Assert.IsNotNull(EventSystem.current.GetComponent<InputSystemUIInputModule>());
 
             yield return new WaitForSeconds(0.4f);
-            Click("Settings Button");
-            yield return new WaitForSeconds(0.25f);
-            Assert.IsTrue(GameObject.Find("Settings Overlay").activeInHierarchy);
-            Assert.IsTrue(root.GetComponentInChildren<InputField>(true).gameObject.activeInHierarchy);
+            var authenticated = !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable("ESPORTS_TRAINING_ACCESS_TOKEN"));
+            if (!authenticated)
+            {
+                Assert.IsTrue(GameObject.Find("Login Page").activeInHierarchy, "Unauthenticated users must remain on the login page.");
+                Assert.IsFalse(FindChild(root, "Home Page").activeInHierarchy);
+                Assert.IsFalse(FindChild(root, "Configuration Page").activeInHierarchy);
+                Assert.IsFalse(FindChild(root, "Settings Page").activeInHierarchy);
+                Assert.IsNotNull(GameObject.Find("Sign in with Keycloak Button").GetComponent<Button>());
+                Assert.IsNotNull(GameObject.Find("Create account Button").GetComponent<Button>());
+                Assert.IsNull(GameObject.Find("View training configurations Button"));
+                yield break;
+            }
 
-            Click("Cancel Button");
-            yield return new WaitForSeconds(0.2f);
+            Assert.IsTrue(FindChild(root, "Home Page").activeInHierarchy);
             Click("View training configurations Button");
             yield return new WaitForSeconds(0.4f);
-            Assert.IsTrue(GameObject.Find("Configuration Page").activeInHierarchy);
+            Assert.IsTrue(FindChild(root, "Configuration Page").activeInHierarchy);
+            Click("Back Button");
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(FindChild(root, "Home Page").activeInHierarchy);
+            Assert.IsTrue(GameObject.Find("View training configurations Button").GetComponent<Button>().interactable);
+            Assert.IsTrue(GameObject.Find("Settings Button").GetComponent<Button>().interactable);
+            Assert.IsTrue(GameObject.Find("History Button").GetComponent<Button>().interactable);
+            Click("Settings Button");
+            yield return new WaitForSeconds(0.4f);
+            Assert.IsTrue(FindChild(root, "Settings Page").activeInHierarchy);
+            Assert.IsNotNull(FindChild(root, "Fullscreen mode Selection").GetComponent<Dropdown>());
+            var resolutionDropdown = FindChild(root, "Resolution Selection").GetComponent<Dropdown>();
+            var expectedResolutions = new HashSet<string>();
+            foreach (var resolution in Screen.resolutions) expectedResolutions.Add(resolution.width + "x" + resolution.height);
+            Assert.AreEqual(expectedResolutions.Count + 1, resolutionDropdown.options.Count, "Resolution options should come from this host's Unity display list plus native resolution.");
+            Assert.IsNotNull(FindChild(root, "Frame rate Selection").GetComponent<Dropdown>());
+            var keyBinding = FindChild(root, "Exit / pause key Key Binding").GetComponent<Button>();
+            Assert.IsNotNull(keyBinding);
+            keyBinding.onClick.Invoke();
+            typeof(StartupApplication).GetField("_capturingKey", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, true);
+            typeof(StartupApplication).GetMethod("UpdateTrainingWorkflow", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(app, null);
+            Assert.IsTrue((bool)typeof(StartupApplication).GetField("_capturingKey", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(app));
+            Click("Back Button");
+            yield return new WaitForSeconds(0.4f);
+            Assert.IsTrue(FindChild(root, "Home Page").activeInHierarchy);
+        }
+
+        private static GameObject FindChild(GameObject root, string objectName)
+        {
+            foreach (var child in root.GetComponentsInChildren<Transform>(true))
+                if (child.name == objectName) return child.gameObject;
+            Assert.Fail(objectName + " should exist.");
+            return null;
         }
 
         private static void Click(string objectName)

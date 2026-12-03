@@ -25,19 +25,20 @@ namespace EsportsTraining.Client.Tests
         }
 
         [Test]
-        public void PageFlow_RejectsIllegalRoutesAndBlocksNavigationBehindOverlay()
+        public void PageFlow_UsesSettingsAsANormalPageAndBlocksNavigationBehindOverlay()
         {
             var flow = new PageFlow();
             Assert.IsFalse(flow.TryNavigate(AppPage.Training));
-            Assert.IsTrue(flow.TryNavigate(AppPage.TrainingSetup));
-            Assert.IsTrue(flow.TryOpenOverlay(OverlayKind.Settings));
-            Assert.IsFalse(flow.TryNavigate(AppPage.Training));
-            Assert.IsFalse(flow.TryOpenOverlay(OverlayKind.Settings));
+            Assert.IsTrue(flow.TryNavigate(AppPage.Settings));
+            Assert.IsTrue(flow.TryOpenOverlay(OverlayKind.Message));
+            Assert.IsFalse(flow.TryNavigate(AppPage.Home));
+            Assert.IsFalse(flow.TryOpenOverlay(OverlayKind.Message));
             OverlayKind closed;
             Assert.IsTrue(flow.TryCloseTopOverlay(out closed));
-            Assert.AreEqual(OverlayKind.Settings, closed);
-            Assert.IsTrue(flow.TryNavigate(AppPage.Training));
-            Assert.IsFalse(flow.TryNavigate(AppPage.Home));
+            Assert.AreEqual(OverlayKind.Message, closed);
+            Assert.IsTrue(flow.TryNavigate(AppPage.Home));
+            Assert.IsTrue(flow.TryNavigate(AppPage.TrainingSetup));
+            Assert.IsTrue(flow.TryNavigate(AppPage.Home));
         }
 
         [Test]
@@ -52,6 +53,25 @@ namespace EsportsTraining.Client.Tests
             File.WriteAllText(path, "{\"apiBaseUrl\":\"http://localhost:5080\"}");
             Assert.AreEqual("https://localhost:5080", store.Load().ApiBaseUrl);
             Assert.AreEqual("https://localhost:5080", store.Load().ApiBaseUrl);
+        }
+
+        [Test]
+        public void SettingsStore_PersistsDisplaySettingsAndDefaultsToBorderlessUnlimited()
+        {
+            var path = Path.Combine(_temporaryDirectory, "display-settings.json");
+            var store = new ClientSettingsStore(path);
+            var defaults = store.Load();
+            Assert.AreEqual("Borderless", defaults.FullscreenMode);
+            Assert.AreEqual(-1, defaults.FrameRate);
+            store.Save(new ClientSettings
+            {
+                FullscreenMode = "Windowed", ResolutionWidth = 1920, ResolutionHeight = 1080, FrameRate = 144
+            });
+            var saved = store.Load();
+            Assert.AreEqual("Windowed", saved.FullscreenMode);
+            Assert.AreEqual(1920, saved.ResolutionWidth);
+            Assert.AreEqual(1080, saved.ResolutionHeight);
+            Assert.AreEqual(144, saved.FrameRate);
         }
 
         [Test]

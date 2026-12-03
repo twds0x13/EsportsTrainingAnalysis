@@ -11,12 +11,12 @@ namespace EsportsTraining.Client.Core
         Training,
         Result,
         History,
-        Leaderboard
+        Leaderboard,
+        Settings
     }
 
     public enum OverlayKind
     {
-        Settings,
         Message,
         ConfirmExit
     }
@@ -26,12 +26,13 @@ namespace EsportsTraining.Client.Core
         private static readonly IReadOnlyDictionary<AppPage, AppPage[]> AllowedTransitions =
             new ReadOnlyDictionary<AppPage, AppPage[]>(new Dictionary<AppPage, AppPage[]>
             {
-                { AppPage.Home, new[] { AppPage.TrainingSetup, AppPage.History, AppPage.Leaderboard } },
+                { AppPage.Home, new[] { AppPage.TrainingSetup, AppPage.History, AppPage.Leaderboard, AppPage.Settings } },
                 { AppPage.TrainingSetup, new[] { AppPage.Home, AppPage.Training } },
                 { AppPage.Training, new[] { AppPage.Result } },
-                { AppPage.Result, new[] { AppPage.Home, AppPage.TrainingSetup, AppPage.History } },
+                { AppPage.Result, new[] { AppPage.Home, AppPage.TrainingSetup, AppPage.History, AppPage.Leaderboard } },
                 { AppPage.History, new[] { AppPage.Home } },
-                { AppPage.Leaderboard, new[] { AppPage.Home } }
+                { AppPage.Leaderboard, new[] { AppPage.Home } },
+                { AppPage.Settings, new[] { AppPage.Home } }
             });
 
         private readonly List<OverlayKind> _overlays = new List<OverlayKind>();

@@ -9,6 +9,22 @@ namespace EsportsTraining.Client.Persistence
         [JsonProperty("apiBaseUrl")]
         public string ApiBaseUrl { get; set; } = "https://localhost:5080";
 
+        [JsonProperty("exitKey")] public string ExitKey { get; set; } = "Escape";
+        [JsonProperty("mouseSensitivity")] public float MouseSensitivity { get; set; } = .10f;
+        [JsonProperty("fullscreenMode")] public string FullscreenMode { get; set; } = "Borderless";
+        [JsonProperty("resolutionWidth")] public int ResolutionWidth { get; set; }
+        [JsonProperty("resolutionHeight")] public int ResolutionHeight { get; set; }
+        [JsonProperty("frameRate")] public int FrameRate { get; set; } = -1;
+        public static bool IsAllowedExitKey(string name)
+        {
+            UnityEngine.InputSystem.Key key;
+            return Enum.TryParse(name, false, out key) && Enum.IsDefined(typeof(UnityEngine.InputSystem.Key), key) &&
+                key != UnityEngine.InputSystem.Key.None && key != UnityEngine.InputSystem.Key.PrintScreen;
+        }
+        public static bool IsAllowedFullscreenMode(string name)
+        {
+            return name == "Borderless" || name == "Windowed";
+        }
         public void Validate()
         {
             Uri uri;
@@ -16,6 +32,15 @@ namespace EsportsTraining.Client.Persistence
             {
                 throw new InvalidDataException("API base URL must be an absolute HTTPS URL without embedded credentials, a query or a fragment.");
             }
+            if (!IsAllowedExitKey(ExitKey)) throw new InvalidDataException("Choose an available keyboard exit key.");
+            if (!IsAllowedFullscreenMode(FullscreenMode)) throw new InvalidDataException("Choose borderless fullscreen or windowed mode.");
+            if ((ResolutionWidth < 0) || (ResolutionHeight < 0) ||
+                ((ResolutionWidth == 0) != (ResolutionHeight == 0)))
+                throw new InvalidDataException("Resolution must be a valid display resolution or use the current display.");
+            if (FrameRate != -1 && (FrameRate < 15 || FrameRate > 1000))
+                throw new InvalidDataException("Frame rate must be Unlimited or between 15 and 1000 FPS.");
+            if (float.IsNaN(MouseSensitivity) || float.IsInfinity(MouseSensitivity) || MouseSensitivity < .01f || MouseSensitivity > 1)
+                throw new InvalidDataException("Mouse sensitivity must be between 0.01 and 1 degrees per pixel.");
             ApiBaseUrl = uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
     }

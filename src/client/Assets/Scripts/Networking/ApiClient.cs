@@ -27,9 +27,12 @@ namespace EsportsTraining.Client.Networking
         private readonly string _baseUrl;
         private readonly IAccessTokenProvider _tokenProvider;
 
-        public ApiClient(string baseUrl, IAccessTokenProvider tokenProvider)
+        private readonly int _timeout;
+        public ApiClient(string baseUrl, IAccessTokenProvider tokenProvider, int timeout = 15)
         {
             if (string.IsNullOrWhiteSpace(baseUrl)) throw new ArgumentException("Base URL is required.", nameof(baseUrl));
+            if(timeout < 1 || timeout > 60) throw new ArgumentOutOfRangeException(nameof(timeout));
+            _timeout = timeout;
             _baseUrl = baseUrl.TrimEnd('/');
             _tokenProvider = tokenProvider;
         }
@@ -59,6 +62,21 @@ namespace EsportsTraining.Client.Networking
             return SendJson("GET", "/api/v1/sessions/" + sessionId.ToString("D"), null, onSuccess, onFailure);
         }
 
+        public IEnumerator GetAccount(Action<AccountResponse> success, Action<ApiError> failure)
+        { return SendJson("GET", "/api/v1/account", null, success, failure); }
+        public IEnumerator SetNickname(string name, Action<AccountResponse> success, Action<ApiError> failure)
+        { return SendJson("PUT", "/api/v1/account/nickname", JsonConvert.SerializeObject(new { nickname = name }), success, failure); }
+        public IEnumerator GetHistory(string cursor, string from, string to, Action<SessionHistoryPage> success, Action<ApiError> failure)
+        { return SendJson("GET", "/api/v1/sessions?pageSize=10"+Query("cursor",cursor)+Query("from",from)+Query("to",to), null, success, failure); }
+        public IEnumerator GetLeaderboard(TrainingConfigurationResponse config, string metric, string cursor, Action<LeaderboardPage> success, Action<ApiError> failure)
+        { return SendJson("GET", "/api/v1/leaderboards?exerciseType="+Uri.EscapeDataString(config.ExerciseType)+
+            "&endConditionType="+Uri.EscapeDataString(config.EndConditionType)+"&configurationVersion="+Uri.EscapeDataString(config.Version)+
+            "&metric="+Uri.EscapeDataString(metric)+"&pageSize=10"+Query("cursor",cursor), null, success, failure); }
+        public IEnumerator AppendConnectivity(Guid id, ConnectivityLogBatchRequest batch, Action<ConnectivityAck> success, Action<ApiError> failure)
+        { return SendJson("POST", "/api/v1/sessions/"+id.ToString("D")+"/connectivity-log", JsonConvert.SerializeObject(batch), success, failure); }
+
+        private static string Query(string key,string value) { return string.IsNullOrEmpty(value)?"":"&"+key+"="+Uri.EscapeDataString(value); }
+
         private IEnumerator SendJson<T>(string method, string path, string body, Action<T> onSuccess, Action<ApiError> onFailure)
         {
             return SendRaw(method, path, body, (response, statusCode) =>
@@ -85,7 +103,7 @@ namespace EsportsTraining.Client.Networking
                 }
 
                 request.downloadHandler = new DownloadHandlerBuffer();
-                request.timeout = 15;
+                request.timeout = _timeout;
                 var token = _tokenProvider == null ? null : _tokenProvider.GetAccessToken();
                 if (!string.IsNullOrWhiteSpace(token)) request.SetRequestHeader("Authorization", "Bearer " + token);
 
@@ -103,6 +121,7 @@ namespace EsportsTraining.Client.Networking
 
         private static string ExtractError(UnityWebRequest request)
         {
+            if (request.responseCode >= 500) return "The server could not complete the request. Check the API logs.";
             if (!string.IsNullOrWhiteSpace(request.downloadHandler?.text)) return request.downloadHandler.text;
             return string.IsNullOrWhiteSpace(request.error) ? "The request failed." : request.error;
         }

@@ -14,7 +14,7 @@ Unity 工程已在该版本中初始化。`ProjectSettings/ProjectVersion.txt` �
 
 ## 当前状态与目录
 
-`Startup` 场景由 `StartupApplication` 提供可操作启动页：通过 HTTPS API 检查服务/数据库就绪状态，读取训练配置，提供配置空态、API 地址设置、页面切换和设置弹窗。页面规则由 `PageFlow` 管理，按钮与弹窗使用 LitMotion 缓动。训练项目、实际登录、成绩展示和护眼功能尚未实现。客户端设置和 session 文件都保存在本地并支持备份恢复。
+`Startup` 场景由 `StartupApplication` 提供可操作启动页：通过 HTTPS API 检查服务/数据库就绪状态，读取训练配置，提供配置空态、API 地址设置、页面切换和设置弹窗。页面规则由 `PageFlow` 管理，按钮与弹窗使用 LitMotion 缓动。客户端已提供浏览器登录/注册、九宫格固定靶训练、暂停退出、结算、自动上传与重试、个人历史、分项全局/本地排行榜、昵称设置和全局退出键重绑。使用说明见[固定靶试玩与训练闭环](../../docs/fixed-target-trial.md)。移动靶、反应靶和护眼功能尚未实现。客户端设置和 session 文件都保存在本地并支持备份恢复。
 
 
 ```text
@@ -45,7 +45,7 @@ Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立
 
 默认 API 地址为 `https://localhost:5080`，可在设置弹窗修改并保存到 `Application.persistentDataPath/client-settings.json`。`/health/ready` 由当前 API 检查 PostgreSQL；客户端不直接连接数据库。训练配置端点要求有效 JWT，联调 token 可通过启动 Unity 进程前设置环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入，不会写入设置或 session 文件。当前 API 不可用、证书错误、401 和空配置分别在界面显示。
 
-本地身份认证联调使用 Keycloak。Keycloak 的安装、用户和 client 配置，以及当前阶段手工获取 token 的步骤见 [`docs/keycloak-local-development.md`](../../docs/keycloak-local-development.md)。客户端支持通过系统浏览器执行 Authorization Code + PKCE；默认使用 `http://127.0.0.1:49152/callback/` 接收回调。`ESPORTS_TRAINING_ACCESS_TOKEN` 仍可作为开发备用入口，Unity 不直接收集用户密码。
+本地身份认证联调使用 Keycloak。Keycloak 的安装、用户和 client 配置，以及当前阶段手工获取 token 的步骤见 [`docs/keycloak-local-development.md`](../../docs/keycloak-local-development.md)。训练配置卡片中的 `Create account` 按钮打开 Keycloak 自助注册页；注册完成后自动登录并刷新配置。`Sign in with Keycloak` 用于已有账号。两个入口共用系统浏览器、Authorization Code + PKCE 和回调处理；默认使用 `http://127.0.0.1:49152/callback/` 接收回调。`ESPORTS_TRAINING_ACCESS_TOKEN` 仍可作为开发备用入口，Unity 不直接收集用户密码。
 
 首次运行按 [`deploy/README.md`](../../deploy/README.md) 初始化并信任开发证书；局域网设备需配置可匹配证书 SAN 的 URL，并信任开发证书。
 

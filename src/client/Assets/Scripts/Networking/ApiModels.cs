@@ -76,6 +76,26 @@ namespace EsportsTraining.Client.Networking
         [JsonProperty("exerciseMetrics")] public Dictionary<string, decimal> ExerciseMetrics { get; set; }
     }
 
+    public sealed class AccountResponse
+    {
+        [JsonProperty("nickname")] public string Nickname { get; set; }
+        [JsonProperty("nicknameUpdatedAtUtc")] public DateTimeOffset? NicknameUpdatedAtUtc { get; set; }
+    }
+    public sealed class ConnectivityAck { [JsonProperty("acceptedEventCount")] public int AcceptedEventCount { get; set; } }
+    public sealed class LeaderboardEntry
+    {
+        [JsonProperty("rank")] public long Rank { get; set; }
+        [JsonProperty("nickname")] public string Nickname { get; set; }
+        [JsonProperty("score")] public decimal Score { get; set; }
+        [JsonProperty("sessionId")] public Guid SessionId { get; set; }
+        [JsonProperty("resultSubmittedAtUtc")] public DateTimeOffset ResultSubmittedAtUtc { get; set; }
+    }
+    public sealed class LeaderboardPage
+    {
+        [JsonProperty("sortDirection")] public string SortDirection { get; set; }
+        [JsonProperty("items")] public List<LeaderboardEntry> Items { get; set; } = new List<LeaderboardEntry>();
+        [JsonProperty("nextCursor")] public string NextCursor { get; set; }
+    }
     public sealed class SessionHistoryPage
     {
         [JsonProperty("items")] public List<SessionHistoryResponse> Items { get; set; } = new List<SessionHistoryResponse>();

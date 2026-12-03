@@ -1,6 +1,6 @@
 # 测试
 
-- 客户端测试尚未建立；`tests/Client.Tests/` 目前没有测试工程或测试用例。
+- Unity 客户端测试位于 `src/client/Assets/Tests/`：EditMode 覆盖规则、持久化和设置；PlayMode 覆盖启动界面及本地 Docker 栈下的真实训练闭环。Live 测试需要通过进程环境注入隔离测试账号 token，否则明确跳过。
 - `Server.UnitTests/`：服务端领域规则、账号昵称和汇总指标校验测试。
 - `Integration.Tests/`：PostgreSQL 持久化、幂等、用户隔离及跨模块测试。
 

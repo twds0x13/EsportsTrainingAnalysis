@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using LitMotion;
+using EsportsTraining.Client.Networking;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace EsportsTraining.Client.Core
+{
+    public sealed partial class StartupApplication
+    {
+        private Dropdown _presetDropdown, _boardConfigDropdown, _metricDropdown, _boardScopeDropdown;
+        private Toggle _customToggle;
+        private InputField _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput;
+        private InputField _nicknameInput, _fromInput, _toInput;
+        private Text _exitKeyText, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
+        private Button _startButton, _historyNext, _boardNext, _retryResultButton;
+        private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup;
+        private RectTransform _historyRows, _boardRows;
+        private readonly List<TrainingConfigurationResponse> _boardConfigurations = new List<TrainingConfigurationResponse>();
+        private readonly List<TrainingConfigurationResponse> _fixedConfigurations = new List<TrainingConfigurationResponse>();
+        private string _exitKeyDraft = "Escape";
+        private bool _capturingKey;
+        private string _historyCursor, _boardCursor;
+        private int _historyOffset, _boardLocalOffset;
+        private readonly List<SessionHistoryResponse> _historyRemote = new List<SessionHistoryResponse>();
+
+        private void BuildTrainingSetupControls(Transform card)
+        {
+            _presetDropdown = Choice(card, "Published preset", new Vector2(0, 105), new Vector2(850, 44));
+            _presetDropdown.onValueChanged.AddListener(_ => ApplySelectedPreset());
+            _customToggle = new GameObject("Custom parameters", typeof(RectTransform), typeof(Toggle)).GetComponent<Toggle>();
+            _customToggle.transform.SetParent(card, false);
+            var toggleRect = _customToggle.GetComponent<RectTransform>(); toggleRect.sizeDelta = new Vector2(32, 32); toggleRect.anchoredPosition = new Vector2(-405, 45);
+            var box = _customToggle.gameObject.AddComponent<Image>(); box.color = new Color(.25f, .3f, .38f);
+            var check = CreateRect("Check", toggleRect, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(20, 20), Vector2.zero);
+            var checkImage = check.gameObject.AddComponent<Image>(); checkImage.color = AccentColor;
+            _customToggle.targetGraphic = box; _customToggle.graphic = checkImage;
+            Label(card, "Customize (valid local-only scores)", -205, 45, 350, 25, 15);
+            _customToggle.onValueChanged.AddListener(_ => ApplySelectedPreset());
+            _endValueInput = Field(card, "Seconds / hits", 290, 45, 130, "60");
+            _diameterInput = Field(card, "Diameter m", -290, -30, 120, "1");
+            _distanceInput = Field(card, "Distance m", 0, -30, 120, "10");
+            _widthInput = Field(card, "Width m", 290, -30, 120, "4");
+            _heightInput = Field(card, "Height m", -290, -105, 120, "3");
+            _offsetXInput = Field(card, "Offset X m", 0, -105, 120, "0");
+            _offsetYInput = Field(card, "Offset Y m", 290, -105, 120, "0");
+            _setupHint = Label(card, "Sign in, choose a preset, then start.", 0, -165, 870, 36, 14);
+            _startButton = CreateButton(card, "Start training", new Vector2(0, -210), new Vector2(300, 42), AccentColor, StartSelectedTraining);
+        }
+        private void BuildTrainingWorkflow(Transform parent)
+        {
+            CreateButton(_homeGroup.transform, "History", new Vector2(-310, -270), new Vector2(260, 44), AccentColor, OpenHistory);
+            CreateButton(_homeGroup.transform, "Leaderboards", new Vector2(0, -270), new Vector2(300, 44), AccentColor, OpenLeaderboards);
+            CreateButton(_homeGroup.transform, "Account", new Vector2(310, -270), new Vector2(260, 44), AccentColor, OpenProfile);
+            _trainingGroup = FullPanel(parent, "Training HUD", false);
+            _hud = Label(_trainingGroup.transform, "Preparing...", 0, 380, 1400, 52, 21);
+            Label(_trainingGroup.transform, "+", 0, 0, 36, 36, 27);
+            _pauseGroup = FullPanel(parent, "Pause Overlay", true);
+            _pauseMessage = Label(_pauseGroup.transform, "Paused. This run is invalid for rankings.", 0, 120, 900, 100, 24);
+            CreateButton(_pauseGroup.transform, "Resume training", new Vector2(0, 0), new Vector2(360, 54), AccentColor, ResumeTraining);
+            CreateButton(_pauseGroup.transform, "End and view result", new Vector2(0, -80), new Vector2(360, 54), AccentColor, EndEarly);
+            _resultGroup = FullPanel(parent, "Result Page", true);
+            Label(_resultGroup.transform, "TRAINING RESULT", 0, 370, 1000, 50, 30);
+            _resultText = Label(_resultGroup.transform, "", 0, 50, 1250, 540, 20);
+            _resultText.alignment = TextAnchor.UpperLeft;
+            CreateButton(_resultGroup.transform, "Train again", new Vector2(-450, -330), new Vector2(260, 50), AccentColor, () => NavigateTo(AppPage.TrainingSetup));
+            _retryResultButton = CreateButton(_resultGroup.transform, "Retry upload", new Vector2(-150, -330), new Vector2(260, 50), AccentColor, () => UploadRecord(_lastRecord, RenderResult));
+            CreateButton(_resultGroup.transform, "View history", new Vector2(150, -330), new Vector2(260, 50), AccentColor, OpenHistory);
+            CreateButton(_resultGroup.transform, "Home", new Vector2(450, -330), new Vector2(260, 50), AccentColor, () => NavigateTo(AppPage.Home));
+            _historyGroup = FullPanel(parent, "History Page", true);
+            Label(_historyGroup.transform, "PERSONAL HISTORY — LOCAL + SERVER", 0, 380, 1300, 48, 28);
+            _fromInput = Field(_historyGroup.transform, "From (inclusive)", -430, 310, 220, "");
+            _toInput = Field(_historyGroup.transform, "To (exclusive)", -100, 310, 220, "");
+            _fromInput.placeholder.GetComponent<Text>().text = "yyyy-MM-dd"; _toInput.placeholder.GetComponent<Text>().text = "yyyy-MM-dd";
+            CreateButton(_historyGroup.transform, "Apply dates", new Vector2(235, 310), new Vector2(210, 44), AccentColor, () => LoadHistory(false));
+            CreateButton(_historyGroup.transform, "Home", new Vector2(520, 310), new Vector2(210, 44), AccentColor, () => NavigateTo(AppPage.Home));
+            _historyStatus = Label(_historyGroup.transform, "", 0, 245, 1370, 44, 16);
+            _historyRows = ScrollRows(_historyGroup.transform, "History rows", new Vector2(0, -15), new Vector2(1380, 470));
+            CreateButton(_historyGroup.transform, "Reload / first page", new Vector2(-340, -340), new Vector2(300, 44), AccentColor, () => LoadHistory(false));
+            _historyNext = CreateButton(_historyGroup.transform, "Next page", new Vector2(0, -340), new Vector2(260, 44), AccentColor, () => LoadHistory(true));
+            CreateButton(_historyGroup.transform, "Upload pending", new Vector2(340, -340), new Vector2(300, 44), AccentColor, UploadAllPending);
+            _boardGroup = FullPanel(parent, "Leaderboard Page", true);
+            Label(_boardGroup.transform, "LEADERBOARDS — SEPARATE METRICS, NO COMPOSITE SCORE", 0, 380, 1400, 50, 26);
+            _boardConfigDropdown = Choice(_boardGroup.transform, "Leaderboard preset", new Vector2(-330, 300), new Vector2(650, 44));
+            _metricDropdown = Choice(_boardGroup.transform, "Metric", new Vector2(310, 300), new Vector2(500, 44));
+            _boardScopeDropdown = Choice(_boardGroup.transform, "Scope", new Vector2(-410, 235), new Vector2(470, 44));
+            _boardScopeDropdown.AddOptions(new List<string> { "Global — valid online standard runs", "Local — valid runs on this device" });
+            CreateButton(_boardGroup.transform, "Show rankings", new Vector2(90, 235), new Vector2(260, 44), AccentColor, () => LoadLeaderboard(false));
+            CreateButton(_boardGroup.transform, "Home", new Vector2(465, 235), new Vector2(210, 44), AccentColor, () => NavigateTo(AppPage.Home));
+            _boardStatus = Label(_boardGroup.transform, "", 0, 175, 1370, 42, 16);
+            _boardRows = ScrollRows(_boardGroup.transform, "Leaderboard rows", new Vector2(0, -65), new Vector2(1380, 420));
+            _boardNext = CreateButton(_boardGroup.transform, "Next page", new Vector2(0, -340), new Vector2(260, 44), AccentColor, () => LoadLeaderboard(true));
+            _boardConfigDropdown.onValueChanged.AddListener(_ => { PopulateMetrics(); ClearBoard(); });
+            _metricDropdown.onValueChanged.AddListener(_ => ClearBoard()); _boardScopeDropdown.onValueChanged.AddListener(_ => { RebuildBoardConfigurations(); ClearBoard(); });
+            _profileGroup = FullPanel(parent, "Account Page", true);
+            Label(_profileGroup.transform, "ACCOUNT", 0, 285, 800, 60, 30);
+            _profileStatus = Label(_profileGroup.transform, "", 0, 160, 1000, 100, 18);
+            _nicknameInput = Field(_profileGroup.transform, "Public nickname", 0, 35, 500, "");
+            _nicknameInput.characterLimit = 64;
+            CreateButton(_profileGroup.transform, "Save nickname", new Vector2(0, -70), new Vector2(360, 50), AccentColor, SaveNickname);
+            CreateButton(_profileGroup.transform, "Sign out on this client", new Vector2(0, -160), new Vector2(360, 50), AccentColor, SignOut);
+            CreateButton(_profileGroup.transform, "Home", new Vector2(0, -250), new Vector2(360, 50), AccentColor, () => ShowProfile(false));
+        }
+        private CanvasGroup FullPanel(Transform parent, string name, bool background)
+        {
+            var rect = CreateRect(name, parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            if (background) SetImage(rect.gameObject, name == "Pause Overlay" ? new Color(.02f, .03f, .04f, .94f) : BackgroundColor);
+            var group = rect.gameObject.AddComponent<CanvasGroup>(); SetGroupVisible(group, false); return group;
+        }
+        private static Text Label(Transform parent, string text, float x, float y, float w, float h, int size)
+        { return CreateText(parent, text, size, FontStyle.Normal, Color.white, new Vector2(x, y), new Vector2(w, h), TextAnchor.MiddleCenter); }
+        private static InputField Field(Transform parent, string label, float x, float y, float width, string initial)
+        {
+            Label(parent, label, x, y + 28, width + 100, 25, 14);
+            var input = CreateInputField(parent, new Vector2(x, y - 5), new Vector2(width, 36));
+            input.gameObject.name = label + " Input"; input.text = initial; input.placeholder.GetComponent<Text>().text = ""; return input;
+        }
+        private static Dropdown Choice(Transform parent, string name, Vector2 position, Vector2 size)
+        {
+            var rect = CreateRect(name, parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), size, position);
+            var image = rect.gameObject.AddComponent<Image>(); image.color = new Color(.16f, .22f, .29f);
+            var dropdown = rect.gameObject.AddComponent<Dropdown>(); dropdown.targetGraphic = image;
+            var caption = Label(rect, "Select...", -12, 0, size.x - 50, size.y, 16); caption.alignment = TextAnchor.MiddleLeft;
+            dropdown.captionText = caption; Label(rect, "v", size.x / 2 - 20, 0, 25, 30, 17);
+            var template = CreateRect("Template", rect, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 240), Vector2.zero); template.pivot = new Vector2(.5f, 1);
+            template.gameObject.AddComponent<Image>().color = new Color(.08f, .12f, .18f);
+            var scroll = template.gameObject.AddComponent<ScrollRect>(); scroll.horizontal = false;
+            var viewport = CreateRect("Viewport", template, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            viewport.gameObject.AddComponent<RectMask2D>(); viewport.gameObject.AddComponent<Image>().color = new Color(.08f, .12f, .18f);
+            var content = CreateRect("Content", viewport, new Vector2(0, 1), Vector2.one, new Vector2(0, 40), Vector2.zero); content.pivot = new Vector2(.5f, 1);
+            var item = CreateRect("Item", content, new Vector2(0, .5f), new Vector2(1, .5f), new Vector2(0, 40), Vector2.zero);
+            var toggle = item.gameObject.AddComponent<Toggle>(); var itemImage = item.gameObject.AddComponent<Image>(); itemImage.color = new Color(.12f, .2f, .28f);
+            toggle.targetGraphic = itemImage;
+            var tick = Label(item, "*", -size.x / 2 + 15, 0, 22, 30, 17); toggle.graphic = tick;
+            var itemText = Label(item, "Option", 8, 0, size.x - 60, 36, 16); itemText.alignment = TextAnchor.MiddleLeft;
+            dropdown.itemText = itemText; scroll.viewport = viewport; scroll.content = content; dropdown.template = template;
+            template.gameObject.SetActive(false); return dropdown;
+        }
+        private static RectTransform ScrollRows(Transform parent, string name, Vector2 position, Vector2 size)
+        {
+            var panel = CreateRect(name, parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), size, position);
+            panel.gameObject.AddComponent<Image>().color = new Color(.07f, .09f, .12f);
+            var scroll = panel.gameObject.AddComponent<ScrollRect>(); scroll.horizontal = false;
+            var viewport = CreateRect("Viewport", panel, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            viewport.gameObject.AddComponent<RectMask2D>(); viewport.gameObject.AddComponent<Image>().color = new Color(.07f, .09f, .12f);
+            var content = CreateRect("Content", viewport, new Vector2(0, 1), Vector2.one, Vector2.zero, Vector2.zero); content.pivot = new Vector2(.5f, 1);
+            scroll.viewport = viewport; scroll.content = content; scroll.movementType = ScrollRect.MovementType.Clamped;
+            return content;
+        }
+        private static void ClearRows(RectTransform content)
+        {
+            for (var i = content.childCount - 1; i >= 0; i--) { content.GetChild(i).gameObject.SetActive(false); Destroy(content.GetChild(i).gameObject); }
+            content.sizeDelta = Vector2.zero; content.anchoredPosition = Vector2.zero;
+        }
+        private static void Row(RectTransform content, int index, string text, UnityEngine.Events.UnityAction action = null)
+        {
+            var rect = CreateRect("Row " + index, content, new Vector2(0, 1), new Vector2(1, 1), new Vector2(-24, 78), new Vector2(0, -index * 84 - 43));
+            SetImage(rect.gameObject, index % 2 == 0 ? new Color(.12f, .16f, .21f) : new Color(.09f, .12f, .16f));
+            var label = Label(rect, text, action == null ? 0 : -80, 0, action == null ? 1300 : 1100, 74, 16); label.alignment = TextAnchor.MiddleLeft;
+            if (action != null) CreateButton(rect, "Details", new Vector2(570, 0), new Vector2(160, 46), AccentColor, action);
+            content.sizeDelta = new Vector2(0, (index + 1) * 84 + 8);
+        }
+        private static float ParseFloat(string value)
+        {
+            float number; if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) throw new ArgumentException("Enter a number using '.' as the decimal separator.");
+            return number;
+        }
+        private void InstallConfigurations(TrainingConfigurationResponse[] configurations)
+        {
+            _fixedConfigurations.Clear();
+            if (configurations != null) foreach (var config in configurations)
+                if (config.ExerciseType == "FixedTarget") _fixedConfigurations.Add(config);
+            _presetDropdown.ClearOptions(); _boardConfigDropdown.ClearOptions();
+            var labels = new List<string>(); foreach (var config in _fixedConfigurations)
+                labels.Add(config.Version + " — " + config.EndConditionValue + (config.EndConditionType == "Countdown" ? " seconds" : " hits"));
+            if (labels.Count == 0) labels.Add("No fixed-target presets published");
+            _presetDropdown.AddOptions(labels); _boardConfigDropdown.AddOptions(labels);
+            _presetDropdown.SetValueWithoutNotify(0); _boardConfigDropdown.SetValueWithoutNotify(0);
+            ApplySelectedPreset(); RebuildBoardConfigurations(); PopulateMetrics();
+        }
+        private void ApplySelectedPreset()
+        {
+            if (_endValueInput == null) return;
+            var enabled = _customToggle.isOn;
+            foreach (var input in new[] { _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput }) input.interactable = enabled;
+            _startButton.interactable = _fixedConfigurations.Count > 0 && !_creating;
+            if (_fixedConfigurations.Count == 0) return;
+            try
+            {
+                var c = _fixedConfigurations[_presetDropdown.value]; var p = Training.FixedTargetParameters.Parse(c.Snapshot);
+                _endValueInput.text = c.EndConditionValue.ToString(); _diameterInput.text = F(p.TargetDiameterMeters); _distanceInput.text = F(p.DistanceMeters);
+                _widthInput.text = F(p.AreaWidthMeters); _heightInput.text = F(p.AreaHeightMeters); _offsetXInput.text = F(p.CenterXMeters); _offsetYInput.text = F(p.CenterYMeters);
+                _setupHint.text = "Trial preset | 3-second preparation | " + (_settings == null ? "Escape" : _settings.ExitKey) + " pauses/exits | " + (enabled ? "Custom: local-only" : "Standard: eligible if online and uninterrupted");
+            }
+            catch (Exception e) { _setupHint.text = e.Message; _startButton.interactable = false; }
+        }
+        private static string F(float value) { return value.ToString("0.###", CultureInfo.InvariantCulture); }
+        private void NavigateTo(AppPage page)
+        {
+            if (!IsAuthenticated()) return;
+            if (_creating) { _configurationList.text = "Please wait for the current request."; return; }
+            if (page == _flow.CurrentPage) return;
+            if (!_flow.TryNavigate(page)) return;
+            _viewEpoch++;
+            ShowProfile(false, false);
+            if (_pageEnterMotion.IsActive()) _pageEnterMotion.Cancel(); if (_pageExitMotion.IsActive()) _pageExitMotion.Cancel(); CancelAllControlMotions();
+            foreach (var group in new[] { _homeGroup, _configGroup, _settingsGroup, _trainingGroup, _resultGroup, _historyGroup, _boardGroup }) SetGroupVisible(group, false);
+            var target = page == AppPage.Home ? _homeGroup : page == AppPage.TrainingSetup ? _configGroup : page == AppPage.Training ? _trainingGroup : page == AppPage.Result ? _resultGroup : page == AppPage.History ? _historyGroup : page == AppPage.Leaderboard ? _boardGroup : _settingsGroup;
+            SetGroupVisible(target, true);
+            AnimateControls(target, true);
+            _canvas.transform.Find("Background").gameObject.SetActive(page != AppPage.Training);
+            if (page == AppPage.TrainingSetup) ApplySelectedPreset();
+        }
+    }
+}
