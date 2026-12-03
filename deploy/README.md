@@ -16,6 +16,8 @@
 
 训练 API 需要外部 OIDC/OAuth2 身份提供方签发的 JWT Bearer access token。部署时设置 Authentication__Authority 和 Authentication__Audience 指向实际提供方；appsettings 中的 identity.example.invalid 是无效占位值。服务器不提供注册、密码认证或 token 签发。
 
+本机 Compose 的公开 OIDC Authority 为 `https://localhost:8443/realms/esports`。API 容器通过 `Authentication__MetadataAddress` 单独配置 discovery 回源地址，经 `host.docker.internal` 访问宿主机发布端口；Keycloak 的动态 backchannel 同步提供容器可达的 JWKS 地址。Unity 和浏览器使用 `localhost`。详细配置见下方 Keycloak 联调文档。
+
 本地学生项目联调使用 Keycloak 作为身份提供方。Keycloak 的容器启动、realm、用户、OIDC client、API audience 和临时 token 获取步骤见 [`docs/keycloak-local-development.md`](../docs/keycloak-local-development.md)。当前阶段客户端可以通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入手工取得的 access token；后续将改为 Authorization Code + PKCE。
 
 ### 手动信任根 CA（Windows）

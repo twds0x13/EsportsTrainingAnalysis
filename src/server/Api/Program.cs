@@ -45,6 +45,9 @@ builder.Services
     {
         options.Authority = authority;
         options.Audience = audience;
+        var metadataAddress = builder.Configuration["Authentication:MetadataAddress"];
+        if (!string.IsNullOrWhiteSpace(metadataAddress)) options.MetadataAddress = metadataAddress;
+        options.TokenValidationParameters.ValidIssuer = authority;
         options.RequireHttpsMetadata = !allowDevelopmentHttpAuthority;
         options.MapInboundClaims = false;
         options.Events = new JwtBearerEvents

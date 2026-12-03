@@ -4,7 +4,8 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-https://host.docker.internal:8443}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-https://localhost:8443}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "false"
       KC_HTTPS_PORT: 8443
       KC_HTTPS_KEY_STORE_FILE: /https/localhost.pfx
@@ -54,7 +55,8 @@ services:
       ASPNETCORE_URLS: https://+:8443
       ASPNETCORE_Kestrel__Certificates__Default__Path: /https/localhost.pfx
       ASPNETCORE_Kestrel__Certificates__Default__Password: ${ASPNETCORE_HTTPS_CERT_PASSWORD:?Run tools/setup-local-https.ps1 first}
-      Authentication__Authority: ${AUTHORITY:-https://host.docker.internal:8443/realms/esports}
+      Authentication__Authority: ${AUTHORITY:-https://localhost:8443/realms/esports}
+      Authentication__MetadataAddress: ${OIDC_METADATA_ADDRESS:-https://host.docker.internal:8443/realms/esports/.well-known/openid-configuration}
       Authentication__LegacyIssuer: ${LEGACY_IDENTITY_ISSUER:-}
       Authentication__Audience: ${AUTH_AUDIENCE:-esports-training-api}
       ConnectionStrings__PostgreSQL: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-esports_training};Username=${POSTGRES_USER:-esports_dev};Password=${POSTGRES_PASSWORD:-local-only-change-me}"

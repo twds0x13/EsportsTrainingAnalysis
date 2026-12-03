@@ -27,15 +27,19 @@ Unity 客户端 ── HTTPS ──> API: https://localhost:5080
       │                     │
       │                     └── PostgreSQL: postgres:5432
       │
-      └── OIDC 登录/取 token ──> Keycloak: https://host.docker.internal:8443
+      └── OIDC 登录/取 token ──> Keycloak: https://localhost:8443
 ```
 
 客户端现在支持两种联调入口：优先使用系统浏览器执行 Authorization Code + PKCE；也可以在启动 Unity 前通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入静态开发 token。两种方式都不会在 Unity 中收集或保存用户密码。
 
+训练配置卡片提供 `Create account` 和 `Sign in with Keycloak` 两个入口。没有账号时先点击 `Create account`，客户端在授权请求中携带 `prompt=create`，由系统浏览器打开 Keycloak 注册页。注册完成后通过同一 loopback 回调与 PKCE token 交换自动登录，客户端随后刷新训练配置。用户名、邮箱和密码由 Keycloak 页面收集；客户端只在内存保存 access token。
+
+登录或注册正在进行时，两个认证按钮暂时禁用；成功或失败后恢复。若关闭浏览器而未完成流程，当前仍需重新进入 Play Mode 或重启客户端后重试。
+
 PKCE 登录默认使用以下环境变量，也可以在启动 Unity 前覆盖：
 
 ```powershell
-$env:ESPORTS_TRAINING_OIDC_AUTHORITY = 'https://host.docker.internal:8443/realms/esports'
+$env:ESPORTS_TRAINING_OIDC_AUTHORITY = 'https://localhost:8443/realms/esports'
 $env:ESPORTS_TRAINING_OIDC_CLIENT_ID = 'esports-training-client'
 $env:ESPORTS_TRAINING_OIDC_REDIRECT_PORT = '49152'
 ```
@@ -62,7 +66,7 @@ Keycloak 管理界面地址为 `https://127.0.0.1:8443`。默认开发管理员�
 .\tools\setup-keycloak.ps1
 ```
 
-脚本默认使用 `deploy-keycloak-1` 容器名、`esports` realm、`esports-training-client` client 和 `student` 开发用户。可通过脚本参数覆盖开发用户和密码。
+脚本默认使用 `deploy-keycloak-1` 容器名、`esports` realm、`esports-training-client` client 和 `student` 开发用户，并为新建及已存在的 realm 开启自助注册。已有环境执行该脚本后即可使用客户端注册按钮。可通过脚本参数覆盖开发用户和密码。
 
 查看容器状态和日志：
 
@@ -91,10 +95,10 @@ docker compose --env-file .env -f deploy/compose.yaml stop keycloak
 Name: esports
 ```
 
-后续 OIDC issuer 采用：
+在 realm 的 `Realm settings > Login` 中开启 `User registration`。这控制浏览器自助注册，与客户端的 public client 设置分别配置。后续 OIDC issuer 采用：
 
 ```text
-https://host.docker.internal:8443/realms/esports
+https://localhost:8443/realms/esports
 ```
 
 ### 创建开发用户
@@ -136,7 +140,7 @@ esports-training-api
 
 ```json
 {
-  "iss": "https://host.docker.internal:8443/realms/esports",
+  "iss": "https://localhost:8443/realms/esports",
   "sub": "...",
   "aud": ["esports-training-api"]
 }
@@ -149,11 +153,18 @@ esports-training-api
 API 容器需要使用与 Keycloak 一致的 authority 和 audience。在仓库根目录 `.env` 中加入或修改：
 
 ```env
-AUTHORITY=https://host.docker.internal:8443/realms/esports
+AUTHORITY=https://localhost:8443/realms/esports
+OIDC_METADATA_ADDRESS=https://host.docker.internal:8443/realms/esports/.well-known/openid-configuration
 AUTH_AUDIENCE=esports-training-api
 ```
 
+Unity 和浏览器通过宿主机发布端口访问 `localhost`。API 容器内的 `localhost` 指向 API 自身，因此使用 `OIDC_METADATA_ADDRESS` 经 `host.docker.internal` 访问宿主机发布的 Keycloak 端口。`host.docker.internal` 仅用于容器访问宿主机。
+
+Compose 开启 Keycloak 的 `hostname-backchannel-dynamic`，让 API 获取的 JWKS 地址使用容器可达的回源地址。公开 issuer 和浏览器授权端点固定为 `localhost`，API 保持 issuer、签名和 audience 校验。单独更改 metadata 地址不足以完成容器回源，因为 discovery 中的 `jwks_uri` 也必须从 API 容器可达。
+
 当前本地 Compose 使用现有开发证书为 Keycloak 提供 HTTPS；API、Keycloak 和 Unity 使用同一套本地 CA。
+
+切换 issuer 后，旧 token 需要重新登录获取。已有账号按 (issuer, subject) 映射；localhost issuer 会形成新的外部身份映射，旧账号与历史不会自动合并。已有历史数据需要继续使用时，应先制定账号关联迁移方案。
 
 然后重建 API 容器：
 
@@ -177,8 +188,7 @@ curl.exe --ssl-no-revoke https://localhost:5080/health/ready
 ```powershell
 $response = Invoke-RestMethod `
   -Method Post `
-  -Uri 'https://host.docker.internal:8443/realms/esports/protocol/openid-connect/token' `
-  -SkipCertificateCheck `
+  -Uri 'https://localhost:8443/realms/esports/protocol/openid-connect/token' `
   -ContentType 'application/x-www-form-urlencoded' `
   -Body @{
     client_id = 'esports-training-client'
@@ -191,7 +201,7 @@ $response = Invoke-RestMethod `
 $response.access_token
 ```
 
-不要把上面的 password grant 作为客户端最终实现。它只是为了在当前客户端仍然使用 `ESPORTS_TRAINING_ACCESS_TOKEN` 的阶段快速取得测试 token。
+Authorization Code + PKCE 是 Unity 客户端的登录与注册流程。上面的 password grant 只用于手工取得 `ESPORTS_TRAINING_ACCESS_TOKEN` 开发备用 token，不作为桌面客户端认证流程。
 
 在启动 Unity 之前设置环境变量：
 
@@ -203,10 +213,7 @@ $env:ESPORTS_TRAINING_ACCESS_TOKEN = $response.access_token
 
 ## 后续客户端改造
 
-后续微调分为两步：
-
-1. 服务端确认 Keycloak discovery、issuer、JWKS 和 audience 验证全部通过。
-2. Unity 客户端后续补充 refresh token 的内存续期和退出登录；当前 access token 过期后重新执行浏览器登录。
+Keycloak discovery、issuer、JWKS、audience 和受保护 API 已完成本地验证。后续客户端改进项是 refresh token 的内存续期和退出登录；当前 access token 过期后重新执行浏览器登录。
 
 `ESPORTS_TRAINING_ACCESS_TOKEN` 作为开发联调备用入口保留。客户端不保存密码，也不把 token 写入 `client-settings.json` 或 session 文件。
 

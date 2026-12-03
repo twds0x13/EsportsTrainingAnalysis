@@ -48,8 +48,10 @@ Invoke-KeycloakAdmin @('config', 'credentials', '--server', 'https://127.0.0.1:8
 $realmExists = $true
 try { Invoke-KeycloakAdmin @('get', "realms/$Realm") | Out-Null } catch { $realmExists = $false }
 if (-not $realmExists) {
-    Invoke-KeycloakAdmin @('create', 'realms', '-s', "realm=$Realm", '-s', 'enabled=true', '-s', 'registrationAllowed=false', '-s', 'loginWithEmailAllowed=true') | Out-Null
+    Invoke-KeycloakAdmin @('create', 'realms', '-s', "realm=$Realm", '-s', 'enabled=true', '-s', 'registrationAllowed=true', '-s', 'loginWithEmailAllowed=true') | Out-Null
 }
+
+Invoke-KeycloakAdmin @('update', "realms/$Realm", '-s', 'registrationAllowed=true') | Out-Null
 
 $clients = @(Get-KeycloakJson @('get', 'clients', '-r', $Realm, '-q', 'clientId=esports-training-client'))
 if ($clients.Count -eq 0) {
@@ -93,6 +95,6 @@ if (-not ($defaultScopes | Where-Object { $_.name -eq 'esports-training-api' }))
 }
 
 Write-Host "Keycloak realm '$Realm' is ready."
-Write-Host "Issuer: https://host.docker.internal:8443/realms/$Realm"
+Write-Host "Issuer: https://localhost:8443/realms/$Realm"
 Write-Host "Client: esports-training-client"
 Write-Host "Development user: $DevelopmentUser"
