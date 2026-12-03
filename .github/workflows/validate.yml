@@ -178,7 +178,6 @@ jobs:
           projectPath: src/client
           unityVersion: 2022.3.62f3
           testMode: all
-          coverageEnabled: false
           artifactsPath: artifacts/client-tests
           githubToken: ${{ secrets.GITHUB_TOKEN }}
           checkName: Unity client tests
