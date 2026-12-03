@@ -291,8 +291,7 @@ public sealed class TrainingSession
         }
 
         if (_connectivityEvents[0].Sequence != 0 ||
-            _connectivityEvents[0].State != ConnectivityState.Connected ||
-            _connectivityEvents[^1].State != ConnectivityState.Connected)
+            _connectivityEvents[0].State != ConnectivityState.Connected)
         {
             return false;
         }

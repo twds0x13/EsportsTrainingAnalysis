@@ -328,34 +328,34 @@ public sealed class TrainingController : ControllerBase
 }
 
 public sealed record CreateSessionRequest(
-    [property: Required] Guid SessionId,
-    [property: Required] string ExerciseType,
-    [property: Required] string EndConditionType,
+    [param: Required] Guid SessionId,
+    [param: Required] string ExerciseType,
+    [param: Required] string EndConditionType,
     int EndConditionValue,
     string? StandardConfigurationVersion,
     JsonElement? CustomConfigurationSnapshot);
 
 public sealed record ConnectivityLogEventRequest(
-    [property: Required] Guid EventId,
-    [property: Range(0, long.MaxValue)] long Sequence,
-    [property: EnumDataType(typeof(ConnectivityState))] ConnectivityState State,
-    [property: Range(0, long.MaxValue)] long ElapsedSinceSessionStartMs,
+    [param: Required] Guid EventId,
+    [param: Range(0, long.MaxValue)] long Sequence,
+    [param: EnumDataType(typeof(ConnectivityState))] ConnectivityState State,
+    [param: Range(0, long.MaxValue)] long ElapsedSinceSessionStartMs,
     DateTimeOffset ObservedAtUtc);
 
 public sealed record ConnectivityLogBatchRequest(
-    [property: Required, MinLength(1), MaxLength(500)] IReadOnlyList<ConnectivityLogEventRequest> Events);
+    [param: Required, MinLength(1), MaxLength(500)] IReadOnlyList<ConnectivityLogEventRequest> Events);
 
 public sealed record SubmitSessionResultRequest(
-    [property: Required] string ProtocolVersion,
+    [param: Required] string ProtocolVersion,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset EndedAtUtc,
-    [property: Range(0, long.MaxValue)] long ActiveDurationMs,
-    [property: Range(0, long.MaxValue)] long ValidClickCount,
-    [property: Range(0, long.MaxValue)] long InvalidClickCount,
+    [param: Range(0, long.MaxValue)] long ActiveDurationMs,
+    [param: Range(0, long.MaxValue)] long ValidClickCount,
+    [param: Range(0, long.MaxValue)] long InvalidClickCount,
     bool PauseOccurred,
     bool ConnectivityLogComplete,
-    [property: MaxLength(200)] IReadOnlyDictionary<string, decimal> ExerciseMetrics,
-    [property: MaxLength(500)] IReadOnlyList<ConnectivityLogEventRequest> ConnectivityEvents);
+    [param: MaxLength(200)] IReadOnlyDictionary<string, decimal> ExerciseMetrics,
+    [param: MaxLength(500)] IReadOnlyList<ConnectivityLogEventRequest> ConnectivityEvents);
 
 public sealed record TrainingConfigurationResponse(
     string ExerciseType,

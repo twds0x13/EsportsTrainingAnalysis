@@ -1,4 +1,39 @@
 {
   "schemaVersion": 1,
-  "configurations": []
+  "configurations": [
+    {
+      "exerciseType": "FixedTarget",
+      "version": "fixed-trial-countdown-v1",
+      "endConditionType": "Countdown",
+      "value": 60,
+      "snapshot": {
+        "parameterSchema": 1,
+        "distanceMeters": 10,
+        "targetDiameterMeters": 1,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3
+      }
+    },
+    {
+      "exerciseType": "FixedTarget",
+      "version": "fixed-trial-count-v1",
+      "endConditionType": "TargetCount",
+      "value": 30,
+      "snapshot": {
+        "parameterSchema": 1,
+        "distanceMeters": 10,
+        "targetDiameterMeters": 1,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3
+      }
+    }
+  ]
 }

@@ -37,6 +37,19 @@ public sealed class TrainingSessionTests
     }
 
     [Fact]
+    public void Session_completed_while_disconnected_remains_valid_local_only()
+    {
+        var session = CreateSession(isStandard: true);
+        AppendEvent(session, ConnectivityState.Connected, sequence: 0, elapsedMs: 0);
+        AppendEvent(session, ConnectivityState.Disconnected, sequence: 1, elapsedMs: 30000);
+        session.Complete(CreateResult(), connectivityLogComplete: true, CreatedAt.AddMinutes(2));
+        Assert.Equal(ResultValidity.Valid, session.ResultValidity);
+        Assert.Equal(RankingScope.LocalOnly, session.RankingScope);
+        Assert.True(session.ConnectivityLogComplete);
+        Assert.Empty(session.InvalidReasonCodes);
+    }
+
+    [Fact]
     public void Custom_configuration_is_local_only()
     {
         var session = CreateSession(isStandard: false);
