@@ -131,12 +131,13 @@ namespace EsportsTraining.Client.Core
             var page = CreateRect("Login Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var group = page.gameObject.AddComponent<CanvasGroup>();
             CreateText(page, "ESPORTS TRAINING ANALYSIS", 34, FontStyle.Bold, Color.white, new Vector2(0f, 170f), new Vector2(1000f, 70f), TextAnchor.MiddleCenter);
-            var card = CreateRect("Login Card", page, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(620f, 360f), Vector2.zero);
+            var card = CreateRect("Login Card", page, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(620f, 420f), Vector2.zero);
             SetImage(card.gameObject, PanelColor);
             CreateText(card, "Sign in to continue", 26, FontStyle.Bold, Color.white, new Vector2(0f, 105f), new Vector2(500f, 52f), TextAnchor.MiddleCenter);
             _loginStatus = CreateText(card, "Use your Keycloak account to access training.", 16, FontStyle.Normal, MutedColor, new Vector2(0f, 45f), new Vector2(520f, 72f), TextAnchor.MiddleCenter);
             _signInButton = CreateButton(card, "Sign in with Keycloak", new Vector2(0f, -45f), new Vector2(380f, 54f), AccentColor, SignInWithKeycloak);
             _registerButton = CreateButton(card, "Create account", new Vector2(0f, -115f), new Vector2(380f, 50f), new Color(.18f, .23f, .29f), RegisterWithKeycloak);
+            CreateButton(card, "Exit", new Vector2(0f, -182f), new Vector2(220f, 42f), new Color(.18f, .23f, .29f), ExitApplication);
             return group;
         }
 
@@ -155,6 +156,7 @@ namespace EsportsTraining.Client.Core
             CreateButton(card, "View training configurations", new Vector2(0f, 0f), new Vector2(390f, 54f), AccentColor, OpenConfigurations);
             CreateButton(card, "Settings", new Vector2(0f, -72f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), OpenSettings);
             CreateButton(card, "Refresh service status", new Vector2(0f, -138f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshServiceAndConfigurations);
+            CreateButton(card, "Exit", new Vector2(0f, -198f), new Vector2(220f, 42f), new Color(0.18f, 0.23f, 0.29f, 1f), ExitApplication);
             CreateText(page, "The client communicates with the service over HTTPS. It never connects to PostgreSQL directly.", 13, FontStyle.Normal, MutedColor, new Vector2(0f, -320f), new Vector2(1000f, 34f), TextAnchor.MiddleCenter);
             return group;
         }
@@ -321,6 +323,11 @@ namespace EsportsTraining.Client.Core
             _loginRequest = null;
             _signInButton.interactable = true;
             _registerButton.interactable = true;
+        }
+
+        private static void ExitApplication()
+        {
+            Application.Quit();
         }
 
         private void OpenConfigurations()
