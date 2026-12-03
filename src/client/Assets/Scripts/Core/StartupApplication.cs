@@ -42,6 +42,7 @@ namespace EsportsTraining.Client.Core
         private Coroutine _configurationRequest;
         private Coroutine _loginRequest;
         private MutableAccessTokenProvider _mutableTokenProvider;
+        private bool _requireInteractiveLogin;
         private MotionHandle _pageEnterMotion;
         private MotionHandle _pageExitMotion;
         private MotionHandle _overlayMotion;
@@ -296,6 +297,7 @@ namespace EsportsTraining.Client.Core
             Action<string> onSuccess = token =>
             {
                 CompleteAuthentication();
+                _requireInteractiveLogin = false;
                 if (_mutableTokenProvider == null)
                 {
                     _mutableTokenProvider = new MutableAccessTokenProvider();
@@ -316,7 +318,7 @@ namespace EsportsTraining.Client.Core
             };
             _loginRequest = StartCoroutine(register
                 ? login.Register(onSuccess, onFailure)
-                : login.Login(onSuccess, onFailure));
+                : login.Login(_requireInteractiveLogin, onSuccess, onFailure));
         }
 
         private void CompleteAuthentication()

@@ -113,6 +113,7 @@ namespace EsportsTraining.Client.Core
         private void SignOut()
         {
             if (_uploadBusy || _creating || _arena != null) return;
+            _requireInteractiveLogin = true;
             _mutableTokenProvider = new MutableAccessTokenProvider(); _tokenProvider = _mutableTokenProvider; _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
             InvalidateAccount(); ShowProfile(false); ClearRows(_historyRows); ClearRows(_boardRows);
             SetGroupVisible(_configGroup, false);

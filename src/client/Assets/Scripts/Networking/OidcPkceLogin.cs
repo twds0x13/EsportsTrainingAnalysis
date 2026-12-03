@@ -25,19 +25,19 @@ namespace EsportsTraining.Client.Networking
             _redirectPort = redirectPort;
         }
 
-        public IEnumerator Login(Action<string> onSuccess, Action<string> onFailure)
+        public IEnumerator Login(bool forceReauthentication, Action<string> onSuccess, Action<string> onFailure)
         {
-            return Authenticate(false, onSuccess, onFailure);
+            return Authenticate(false, forceReauthentication, onSuccess, onFailure);
         }
 
         public IEnumerator Register(Action<string> onSuccess, Action<string> onFailure)
         {
-            return Authenticate(true, onSuccess, onFailure);
+            return Authenticate(true, false, onSuccess, onFailure);
         }
 
-        private IEnumerator Authenticate(bool register, Action<string> onSuccess, Action<string> onFailure)
+        private IEnumerator Authenticate(bool register, bool forceReauthentication, Action<string> onSuccess, Action<string> onFailure)
         {
-            var login = LoginCore(register, onSuccess, onFailure);
+            var login = LoginCore(register, forceReauthentication, onSuccess, onFailure);
             using (var lifetime = (IDisposable)login)
             {
                 while (true)
@@ -61,7 +61,7 @@ namespace EsportsTraining.Client.Networking
             }
         }
 
-        private IEnumerator LoginCore(bool register, Action<string> onSuccess, Action<string> onFailure)
+        private IEnumerator LoginCore(bool register, bool forceReauthentication, Action<string> onSuccess, Action<string> onFailure)
         {
             DiscoveryDocument discovery = null;
             using (var discoveryRequest = UnityWebRequest.Get(_authority + "/.well-known/openid-configuration"))
@@ -92,15 +92,14 @@ namespace EsportsTraining.Client.Networking
             try
             {
                 listener.Start();
-                var authorizationUrl = discovery.AuthorizationEndpoint +
-                    "?client_id=" + Uri.EscapeDataString(_clientId) +
-                    "&response_type=code" +
-                    "&redirect_uri=" + Uri.EscapeDataString(redirectUri) +
-                    "&scope=" + Uri.EscapeDataString("openid profile email") +
-                    "&state=" + Uri.EscapeDataString(state) +
-                    "&code_challenge=" + Uri.EscapeDataString(PkceUtility.CreateCodeChallenge(verifier)) +
-                    "&code_challenge_method=S256";
-                if (register) authorizationUrl += "&prompt=create";
+                var authorizationUrl = BuildAuthorizationUrl(
+                    discovery.AuthorizationEndpoint,
+                    _clientId,
+                    redirectUri,
+                    state,
+                    PkceUtility.CreateCodeChallenge(verifier),
+                    register,
+                    forceReauthentication);
                 Application.OpenURL(authorizationUrl);
 
                 var callbackTask = listener.GetContextAsync();
@@ -148,6 +147,21 @@ namespace EsportsTraining.Client.Networking
                 if (listener.IsListening) listener.Stop();
                 listener.Close();
             }
+        }
+
+        private static string BuildAuthorizationUrl(string endpoint, string clientId, string redirectUri, string state, string codeChallenge, bool register, bool forceReauthentication)
+        {
+            var authorizationUrl = endpoint +
+                "?client_id=" + Uri.EscapeDataString(clientId) +
+                "&response_type=code" +
+                "&redirect_uri=" + Uri.EscapeDataString(redirectUri) +
+                "&scope=" + Uri.EscapeDataString("openid profile email") +
+                "&state=" + Uri.EscapeDataString(state) +
+                "&code_challenge=" + Uri.EscapeDataString(codeChallenge) +
+                "&code_challenge_method=S256";
+            if (register) return authorizationUrl + "&prompt=create";
+            if (forceReauthentication) return authorizationUrl + "&prompt=login";
+            return authorizationUrl;
         }
 
         private static Dictionary<string, string> ParseQuery(string query)

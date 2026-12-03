@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Reflection;
+using EsportsTraining.Client.Networking;
 using EsportsTraining.Client.Core;
 using EsportsTraining.Client.Persistence;
 using EsportsTraining.Client.Session;
@@ -22,6 +24,19 @@ namespace EsportsTraining.Client.Tests
         public void TearDown()
         {
             if (Directory.Exists(_temporaryDirectory)) Directory.Delete(_temporaryDirectory, true);
+        }
+
+        [Test]
+        public void OidcAuthorization_RequestsFreshAuthenticationAfterSignOut()
+        {
+            var build = typeof(OidcPkceLogin).GetMethod("BuildAuthorizationUrl", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.IsNotNull(build);
+            var loginUrl = (string)build.Invoke(null, new object[] { "https://identity.example/auth", "client", "http://127.0.0.1/callback/", "state", "challenge", false, true });
+            StringAssert.EndsWith("&prompt=login", loginUrl);
+            var initialLoginUrl = (string)build.Invoke(null, new object[] { "https://identity.example/auth", "client", "http://127.0.0.1/callback/", "state", "challenge", false, false });
+            StringAssert.DoesNotContain("prompt=", initialLoginUrl);
+            var registrationUrl = (string)build.Invoke(null, new object[] { "https://identity.example/auth", "client", "http://127.0.0.1/callback/", "state", "challenge", true, true });
+            StringAssert.EndsWith("&prompt=create", registrationUrl);
         }
 
         [Test]
