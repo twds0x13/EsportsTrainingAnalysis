@@ -210,7 +210,12 @@ namespace EsportsTraining.Client.Core
             var target = page == AppPage.Home ? _homeGroup : page == AppPage.TrainingSetup ? _configGroup : page == AppPage.Training ? _trainingGroup : page == AppPage.Result ? _resultGroup : page == AppPage.History ? _historyGroup : page == AppPage.Leaderboard ? _boardGroup : _settingsGroup;
             SetGroupVisible(target, true);
             AnimateControls(target, true);
-            _canvas.transform.Find("Background").gameObject.SetActive(page != AppPage.Training);
+            var sharedBackground = _canvas.transform.Find("Shared Interface Background");
+            if (sharedBackground != null)
+            {
+                sharedBackground.SetAsFirstSibling();
+                sharedBackground.gameObject.SetActive(page != AppPage.Training);
+            }
             if (page == AppPage.TrainingSetup) ApplySelectedPreset();
         }
     }

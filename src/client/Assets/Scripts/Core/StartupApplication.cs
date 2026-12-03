@@ -111,8 +111,10 @@ namespace EsportsTraining.Client.Core
             scaler.referenceResolution = new Vector2(1600f, 900f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            var background = CreateRect("Background", canvasObject.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            SetImage(background.gameObject, BackgroundColor);
+            var background = CreateRect("Shared Interface Background", canvasObject.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            var backgroundImage = SetImage(background.gameObject, BackgroundColor);
+            backgroundImage.raycastTarget = false;
+            background.SetAsFirstSibling();
 
             _loginGroup = BuildLoginPage(canvasObject.transform);
             _homeGroup = BuildHomePage(canvasObject.transform);
@@ -130,7 +132,6 @@ namespace EsportsTraining.Client.Core
         {
             var page = CreateRect("Login Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var group = page.gameObject.AddComponent<CanvasGroup>();
-            CreateText(page, "ESPORTS TRAINING ANALYSIS", 34, FontStyle.Bold, Color.white, new Vector2(0f, 170f), new Vector2(1000f, 70f), TextAnchor.MiddleCenter);
             var card = CreateRect("Login Card", page, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(620f, 420f), Vector2.zero);
             SetImage(card.gameObject, PanelColor);
             CreateText(card, "Sign in to continue", 26, FontStyle.Bold, Color.white, new Vector2(0f, 105f), new Vector2(500f, 52f), TextAnchor.MiddleCenter);

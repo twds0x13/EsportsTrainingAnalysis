@@ -42,11 +42,17 @@ namespace EsportsTraining.Client.Tests
                 Assert.IsFalse(FindChild(root, "Settings Page").activeInHierarchy);
                 Assert.IsNotNull(GameObject.Find("Sign in with Keycloak Button").GetComponent<Button>());
                 Assert.IsNotNull(GameObject.Find("Create account Button").GetComponent<Button>());
+                Assert.IsNotNull(GameObject.Find("Exit Button").GetComponent<Button>());
+                Assert.IsFalse(HasActiveText(root, "ESPORTS TRAINING ANALYSIS"), "Login must not render the branded title in the top area.");
                 Assert.IsNull(GameObject.Find("View training configurations Button"));
+                var sharedBackground = FindChild(root, "Shared Interface Background");
+                Assert.AreEqual(0, sharedBackground.transform.GetSiblingIndex(), "The shared background must stay behind every global UI page.");
                 yield break;
             }
 
             Assert.IsTrue(FindChild(root, "Home Page").activeInHierarchy);
+            Assert.IsNotNull(GameObject.Find("Exit Button").GetComponent<Button>());
+            Assert.AreEqual(0, FindChild(root, "Shared Interface Background").transform.GetSiblingIndex());
             Click("View training configurations Button");
             yield return new WaitForSeconds(0.4f);
             Assert.IsTrue(FindChild(root, "Configuration Page").activeInHierarchy);
@@ -74,6 +80,13 @@ namespace EsportsTraining.Client.Tests
             Click("Back Button");
             yield return new WaitForSeconds(0.4f);
             Assert.IsTrue(FindChild(root, "Home Page").activeInHierarchy);
+        }
+
+        private static bool HasActiveText(GameObject root, string value)
+        {
+            foreach (var text in root.GetComponentsInChildren<Text>(true))
+                if (text.gameObject.activeInHierarchy && text.text == value) return true;
+            return false;
         }
 
         private static GameObject FindChild(GameObject root, string objectName)
