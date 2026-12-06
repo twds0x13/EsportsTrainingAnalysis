@@ -37,7 +37,7 @@ Invoke-RestMethod https://localhost:5080/health/live
 Invoke-RestMethod https://localhost:5080/health/ready
 ```
 
-`/health/live` 检查 API 进程，`/health/ready` 执行 PostgreSQL 查询。HTTP 不提供服务。Unity smoke-test 场景默认请求 `https://localhost:5080/health/ready`。
+`/health/live` 检查 API 进程，`/health/ready` 执行 PostgreSQL 查询。HTTP 不提供服务。Unity smoke-test 场景默认请求 `https://localhost:5080/health/ready`。Unity Editor 还可使用 `Tools > Esports Training > Refresh Docker Server` 单独重建/更新 API；`Build Windows Trial (Refresh Server First)` 会先执行同一更新并等待 HTTPS readiness 成功，再生成客户端。刷新会重新创建 API 容器，可能短暂中断 API 请求，但不删除 PostgreSQL 数据卷。证书验证不会被绕过。
 
 网络较慢时，可先分步拉取和构建：
 
