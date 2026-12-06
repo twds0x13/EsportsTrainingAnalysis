@@ -9,14 +9,17 @@ internal sealed class PostgreSqlTestDatabase : IAsyncDisposable
     private readonly NpgsqlDataSource _admin;
     private readonly string _schemaName;
 
-    private PostgreSqlTestDatabase(NpgsqlDataSource admin, NpgsqlDataSource dataSource, string schemaName)
+    private PostgreSqlTestDatabase(NpgsqlDataSource admin, NpgsqlDataSource dataSource, string schemaName, string connectionString)
     {
         _admin = admin;
         DataSource = dataSource;
+        ConnectionString = connectionString;
         _schemaName = schemaName;
     }
 
     public NpgsqlDataSource DataSource { get; }
+
+    public string ConnectionString { get; }
 
     public static async Task<PostgreSqlTestDatabase> CreateAsync(bool initialize = true)
     {
@@ -40,7 +43,7 @@ internal sealed class PostgreSqlTestDatabase : IAsyncDisposable
             await create.ExecuteNonQueryAsync();
         }
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schema };
-        var database = new PostgreSqlTestDatabase(admin, NpgsqlDataSource.Create(builder.ConnectionString), schema);
+        var database = new PostgreSqlTestDatabase(admin, NpgsqlDataSource.Create(builder.ConnectionString), schema, builder.ConnectionString);
         try
         {
             if (initialize)
