@@ -37,6 +37,8 @@ public interface IEyeCareRepository
 
     Task<EyeCareState> RecordApplicationResumeAsync(
         Guid accountId, long closedDurationMilliseconds, CancellationToken cancellationToken);
+
+    Task<EyeCareState> StartDeveloperRestPreviewAsync(Guid accountId, CancellationToken cancellationToken);
 }
 
 public sealed class EyeCareService(IEyeCareRepository repository)
@@ -59,6 +61,9 @@ public sealed class EyeCareService(IEyeCareRepository repository)
         if (closedDurationMilliseconds < 0) throw new ArgumentOutOfRangeException(nameof(closedDurationMilliseconds));
         return repository.RecordApplicationResumeAsync(accountId, closedDurationMilliseconds, cancellationToken);
     }
+
+    public Task<EyeCareState> StartDeveloperRestPreviewAsync(Guid accountId, CancellationToken cancellationToken) =>
+        repository.StartDeveloperRestPreviewAsync(accountId, cancellationToken);
 
     public Task<UpdateEyeCareIntervalOutcome> UpdateIntervalAsync(
         Guid accountId,

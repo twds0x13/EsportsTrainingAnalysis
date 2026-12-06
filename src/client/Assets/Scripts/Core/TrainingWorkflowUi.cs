@@ -21,6 +21,9 @@ namespace EsportsTraining.Client.Core
         private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup, _eyeCareGroup;
         private Text _eyeCareStatus, _eyeCareCountdown, _eyeCareResultBanner;
         private Button _viewEyeCareResultButton;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private Button _eyeCareRestPreviewButton;
+#endif
         private Dropdown _eyeCareIntervalDropdown;
         private bool _eyeCareRestRequired;
         private bool _eyeCareSyncRequired, _eyeCareResultVisibleDuringRest;

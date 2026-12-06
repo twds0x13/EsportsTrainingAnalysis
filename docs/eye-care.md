@@ -25,3 +25,14 @@
 客户端使用 `Application.persistentDataPath/accounts/<account-key>/eye-care/<server-key>.json` 保存账号/API 分区状态，原子替换并保留备份。服务端状态是已同步结果的权威累计；存在本地待上传结果时，客户端先合并这些结果，上传后再从服务端对账。离线期间本地休息继续生效；重新联网后从服务端读取截止时间和设置状态。
 
 客户端登录后同步护眼状态。手动客户端验收应覆盖：达阈值后结束 session、结果页仍可查看、尝试训练被拦截、休息到期放行；休息中尝试改间隔返回冲突；关掉应用后分别等待 5 分钟以内和超过 5 分钟再启动。
+
+## 开发者 1 秒休息预览
+
+为了不必实际训练满 15 分钟即可手动检查休息 UI，Unity Editor 和 Development Build 在 Home 页提供 `DEV: Eye-care rest preview (1s)` 按钮。它调用仅开发环境可注册的 `POST /api/v1/dev/eye-care/rest-preview`，将当前认证账号的休息截止时间设为服务端当前时间后 1 秒，并清零该账号累计训练时间。自动化测试仍覆盖真实阈值、休息期间设置拒绝及 session 创建锁；该按钮只缩短休息展示时长，不模拟训练累计规则。
+
+服务端路由默认关闭。仅本地 Compose 开发时，在仓库根目录 `.env` 明确设置 `EYECARE_TESTING_ENABLED=true`，并保持 `API_BIND_ADDRESS=127.0.0.1`，然后刷新 API。服务端同时要求 ASP.NET Development 环境和该 loopback bind 配置；生产环境不会注册该路由。预览按钮会改写当前开发账号的护眼状态，因此使用开发/测试账号；检查完毕后将开关设回 `false` 并刷新 API。
+
+
+## 本地 HTTPS 探针说明
+
+Windows 本地开发根 CA 没有 CRL/OCSP 发布地址，Schannel 的撤销状态探测可能等待远超普通 readiness 超时时间。Unity 刷新脚本使用系统 `curl` 的 `--ssl-no-revoke` 仅跳过本地开发证书撤销状态查询；仍验证受信任证书链、有效期和 `localhost` 名称，不安装忽略所有 TLS 错误的回调。Docker Compose 构建完成后，脚本最多等待 60 秒 API readiness，并在错误中报告最近一次探针结果。

@@ -82,6 +82,21 @@ public sealed class EyeCareRepositoryTests
     }
 
     [Fact]
+    public async Task Developer_rest_preview_sets_the_current_account_rest_to_one_second()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        var account = await accounts.ResolveAsync(new ExternalIdentity("issuer", "developer-rest-preview"), TestContext.Current.CancellationToken);
+        var eyeCare = new PostgreSqlEyeCareRepository(database.DataSource);
+        var state = await eyeCare.StartDeveloperRestPreviewAsync(account.AccountId, TestContext.Current.CancellationToken);
+
+        Assert.True(state.IsRestRequired);
+        Assert.Equal(0, state.AccumulatedTrainingMilliseconds);
+        Assert.NotNull(state.RestUntilUtc);
+        Assert.InRange((state.RestUntilUtc.Value - state.ServerTimeUtc).TotalMilliseconds, 1, 1000);
+    }
+
+    [Fact]
     public async Task Delayed_session_result_ended_before_a_long_close_does_not_restore_reset_training_time()
     {
         await using var database = await PostgreSqlTestDatabase.CreateAsync();

@@ -1,5 +1,8 @@
 using EsportsTraining.Infrastructure;
 using EsportsTraining.Api.Accounts;
+using EsportsTraining.Api.Controllers;
+using EsportsTraining.Application.EyeCare;
+using EsportsTraining.Application.Accounts;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Infrastructure.Database;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -7,6 +10,15 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
+var enableEyeCareRestPreview = builder.Configuration.GetValue<bool>("EyeCareTesting:Enabled");
+if (enableEyeCareRestPreview && !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("The eye-care rest preview endpoint is only available in Development.");
+}
+if (enableEyeCareRestPreview && builder.Configuration["EyeCareTesting:ApiBindAddress"] != "127.0.0.1")
+{
+    throw new InvalidOperationException("The eye-care rest preview endpoint requires API_BIND_ADDRESS=127.0.0.1.");
+}
 
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
@@ -87,6 +99,24 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+if (enableEyeCareRestPreview)
+{
+    app.MapPost("/api/v1/dev/eye-care/rest-preview", async (
+        CurrentAccount currentAccount,
+        EyeCareService eyeCare,
+        CancellationToken cancellationToken) =>
+    {
+        var account = await currentAccount.GetAsync(cancellationToken);
+        var state = await eyeCare.StartDeveloperRestPreviewAsync(account.AccountId, cancellationToken);
+        return Results.Ok(new EyeCareResponse(
+            state.IntervalMinutes,
+            state.AccumulatedTrainingMilliseconds,
+            state.RestUntilUtc,
+            state.TrainingEligibleAfterUtc,
+            state.ServerTimeUtc,
+            state.IsRestRequired));
+    }).RequireAuthorization();
+}
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false

@@ -59,6 +59,8 @@ services:
       Authentication__MetadataAddress: ${OIDC_METADATA_ADDRESS:-https://host.docker.internal:8443/realms/esports/.well-known/openid-configuration}
       Authentication__LegacyIssuer: ${LEGACY_IDENTITY_ISSUER:-}
       Authentication__Audience: ${AUTH_AUDIENCE:-esports-training-api}
+      EyeCareTesting__Enabled: ${EYECARE_TESTING_ENABLED:-false}
+      EyeCareTesting__ApiBindAddress: ${API_BIND_ADDRESS:-127.0.0.1}
       ConnectionStrings__PostgreSQL: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-esports_training};Username=${POSTGRES_USER:-esports_dev};Password=${POSTGRES_PASSWORD:-local-only-change-me}"
     ports:
       - "${API_BIND_ADDRESS:-127.0.0.1}:5080:8443"

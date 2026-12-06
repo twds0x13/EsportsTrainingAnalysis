@@ -231,6 +231,56 @@ namespace EsportsTraining.Client.Core
             catch (Exception exception) { _settingsError.text = exception.Message; }
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private void StartDeveloperEyeCareRestPreview()
+        {
+            if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = false;
+            StartCoroutine(StartDeveloperEyeCareRestPreviewRoutine());
+        }
+
+        private IEnumerator StartDeveloperEyeCareRestPreviewRoutine()
+        {
+            bool account = false;
+            yield return EnsureAccount(value => account = value);
+            if (!account)
+            {
+                if (_serviceStatus != null) _serviceStatus.text = "Sign in and connect to the local development API to preview eye-care rest.";
+                if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+                yield break;
+            }
+
+            EyeCareResponse response = null;
+            ApiError error = null;
+            yield return _api.StartDeveloperEyeCareRestPreview(value => response = value, value => error = value);
+            if (error != null || response == null)
+            {
+                if (_serviceStatus != null)
+                {
+                    if (error == null) _serviceStatus.text = "The development rest preview returned no state.";
+                    else if (error.StatusCode == 404)
+                        _serviceStatus.text = "Preview is disabled. Set EYECARE_TESTING_ENABLED=true in the local .env and refresh the API.";
+                    else _serviceStatus.text = "Eye-care preview failed: " + Describe(error);
+                }
+                if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+                yield break;
+            }
+
+            if (_eyeCareState == null) _eyeCareState = new EyeCareLocalState();
+            var pending = _sessionStore.LoadAll(_accountKey, out _localWarning).Any(record =>
+                record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded");
+            EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
+                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
+                response.TrainingEligibleAfterUtc, response.ServerTimeUtc, _clock.UtcNow, pending);
+            _eyeCareSyncRequired = false;
+            try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
+            catch (Exception exception)
+            { Debug.LogError("The eye-care preview was activated, but local state could not be saved: " + exception.Message); }
+            UpdateEyeCareRestState();
+            if (_eyeCareRestRequired) ShowEyeCareRest();
+            if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+        }
+#endif
+
         private void RefreshEyeCareSettingsView()
         {
             if (_eyeCareState == null) return;

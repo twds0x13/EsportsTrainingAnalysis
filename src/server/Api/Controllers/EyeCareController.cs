@@ -76,10 +76,10 @@ public sealed class EyeCareController(CurrentAccount currentAccount, EyeCareServ
 }
 
 public sealed record UpdateEyeCareSettingsRequest(
-    [property: Required, Range(15, 60)] int IntervalMinutes);
+    [param: Required, Range(15, 60)] int IntervalMinutes);
 
 public sealed record ApplicationResumeRequest(
-    [property: Range(0, long.MaxValue)] long ClosedDurationMilliseconds);
+    [param: Range(0, long.MaxValue)] long ClosedDurationMilliseconds);
 
 public sealed record EyeCareResponse(
     int IntervalMinutes,

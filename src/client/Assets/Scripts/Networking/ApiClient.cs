@@ -70,6 +70,10 @@ namespace EsportsTraining.Client.Networking
         { return SendJson("PUT", "/api/v1/account/eye-care/settings", JsonConvert.SerializeObject(new { intervalMinutes }), success, failure); }
         public IEnumerator RecordApplicationResume(long closedDurationMilliseconds, Action<EyeCareResponse> success, Action<ApiError> failure)
         { return SendJson("POST", "/api/v1/account/eye-care/resume", JsonConvert.SerializeObject(new { closedDurationMilliseconds }), success, failure); }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        public IEnumerator StartDeveloperEyeCareRestPreview(Action<EyeCareResponse> success, Action<ApiError> failure)
+        { return SendJson("POST", "/api/v1/dev/eye-care/rest-preview", "{}", success, failure); }
+#endif
         public IEnumerator SetNickname(string name, Action<AccountResponse> success, Action<ApiError> failure)
         { return SendJson("PUT", "/api/v1/account/nickname", JsonConvert.SerializeObject(new { nickname = name }), success, failure); }
         public IEnumerator GetHistory(string cursor, string from, string to, Action<SessionHistoryPage> success, Action<ApiError> failure)
