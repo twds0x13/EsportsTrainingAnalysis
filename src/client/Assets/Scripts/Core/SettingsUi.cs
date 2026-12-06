@@ -29,6 +29,10 @@ namespace EsportsTraining.Client.Core
             _sensitivitySlider = AddSliderSetting(card, "Mouse sensitivity", -20f, .01f, 1f, .01f, value => _sensitivityDraft = value);
             AddKeyBindingSetting(card, "Exit / pause key", -95f);
             AddApiUrlSetting(card, -170f);
+            var eyeCareRow = CreateSettingRow(card, "Eye-care break interval", -245f);
+            _eyeCareIntervalDropdown = Choice(eyeCareRow, "Eye-care interval", new Vector2(220f, 0f), new Vector2(430f, 42f));
+            _eyeCareIntervalDropdown.AddOptions(new List<string> { "15 minutes", "20 minutes", "25 minutes", "30 minutes", "35 minutes", "40 minutes", "45 minutes", "50 minutes", "55 minutes", "60 minutes" });
+            _eyeCareIntervalDropdown.SetValueWithoutNotify(3);
             BuildFullscreenOptions();
             BuildResolutionOptions();
             BuildFrameRateOptions();

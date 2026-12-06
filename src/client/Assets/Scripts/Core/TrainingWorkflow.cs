@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using EsportsTraining.Client.Networking;
+using EsportsTraining.Client.EyeCare;
 using EsportsTraining.Client.Persistence;
 using EsportsTraining.Client.Session;
 using EsportsTraining.Client.Training;
@@ -44,10 +45,11 @@ namespace EsportsTraining.Client.Core
         private void InitializeTrainingWorkflow()
         {
             _sessionStore = new LocalSessionFileStore(System.IO.Path.Combine(Application.persistentDataPath, "accounts"));
+            _eyeCareStore = new EyeCareStateStore(System.IO.Path.Combine(Application.persistentDataPath, "accounts"));
             ApplySelectedPreset();
         }
         private void InvalidateAccount()
-        { _accountEpoch++; _accountKey = null; _accountToken = null; _accountServer = null; _viewEpoch++; _lastRecord = null; }
+        { _accountEpoch++; _accountKey = null; _accountToken = null; _accountServer = null; _viewEpoch++; _lastRecord = null; _eyeCareState = null; _eyeCareRestRequired = false; }
         private IEnumerator EnsureAccount(Action<bool> done)
         {
             var token = _tokenProvider == null ? null : _tokenProvider.GetAccessToken();
@@ -64,12 +66,26 @@ namespace EsportsTraining.Client.Core
                 var claims = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
                 _accountKey = LocalAccountKey.FromExternalIdentity((string)claims["iss"], (string)claims["sub"]);
                 _accountToken = token; _accountServer = _settings.ApiBaseUrl; RecoverInterruptedRecords();
+                _eyeCareState = _eyeCareStore.Load(_accountKey, _settings.ApiBaseUrl);
+                var closedDuration = EyeCareRules.ApplyApplicationResume(_eyeCareState, _clock.UtcNow);
+                _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
+                _pendingEyeCareClosedDuration = closedDuration;
             }
             catch (Exception e) { _configurationList.text = "Local account partition failed: " + e.Message; done(false); yield break; }
+            if (_pendingEyeCareClosedDuration > 0)
+            {
+                var closedDuration = _pendingEyeCareClosedDuration; _pendingEyeCareClosedDuration = 0;
+                yield return SynchronizeEyeCare(closedDuration, null);
+            }
             done(true);
         }
+        private long _pendingEyeCareClosedDuration;
         private void StartSelectedTraining()
         {
+            if (_eyeCareRestRequired || (_eyeCareState != null && _eyeCareState.IsRestRequired(_clock.UtcNow)))
+            { ShowEyeCareRest(); return; }
+            if (_eyeCareSyncRequired)
+            { _setupHint.text = "Synchronize eye-care status with the server before starting training."; return; }
             if (_creating || _uploadBusy || HasArena() || _fixedConfigurations.Count == 0) return;
             try
             {
@@ -148,7 +164,16 @@ namespace EsportsTraining.Client.Core
                 { error = null; yield return _api.CreateSession(request, r => session = r, e => error = e); if (error == null || error.StatusCode != 0) break; }
             }
             _creating = false; _startButton.interactable = true; _signInButton.interactable = true; _registerButton.interactable = true;
-            if (session == null) { _setupHint.text = account ? Describe(error) : "Sign in to an available server before starting."; yield break; }
+            if (session == null)
+            {
+                if (account && error != null && error.StatusCode == 409)
+                {
+                    yield return SynchronizeEyeCare(0, _ => { });
+                    if (_eyeCareRestRequired) { ShowEyeCareRest(); yield break; }
+                }
+                _setupHint.text = account ? Describe(error) : "Sign in to an available server before starting.";
+                yield break;
+            }
             if (_flow.CurrentPage != AppPage.TrainingSetup) { _setupHint.text = "Session created; reopen training to start another run."; yield break; }
             try
             {
@@ -188,6 +213,7 @@ private long Elapsed(long stamp)
         { return SystemClientTimeSource.ElapsedMilliseconds(_clock, stamp, _clock.GetMonotonicTimestamp()); }
         private void UpdateTrainingWorkflow()
         {
+            UpdateEyeCareWorkflow();
             if (_settings == null) return;
             var keyboard = Keyboard.current;
             if (_capturingKey)
@@ -381,6 +407,16 @@ private long Elapsed(long stamp)
             _activeRecord.ConnectivityLogComplete = _activeRecord.Submission.ConnectivityLogComplete;
             _activeRecord.Result = JObject.FromObject(_activeRecord.Submission); _activeRecord.SyncStatus = "Pending";
             _lastRecord = _activeRecord; _activeRecord = null; DisposeArena(); SetGroupVisible(_pauseGroup, false); NavigateTo(AppPage.Result);
+            if (_eyeCareState != null)
+            {
+                try
+                {
+                    EyeCareRules.RecordSession(_eyeCareState, _lastRecord.SessionId, _lastRecord.Submission.ActiveDurationMs, _lastRecord.Submission.EndedAtUtc);
+                    _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
+                    if (_eyeCareState.IsRestRequired(_clock.UtcNow)) ShowEyeCareRest();
+                }
+                catch (Exception e) { Debug.LogError("Could not save local eye-care state; the server will enforce the synchronized rest policy. " + e.Message); }
+            }
             try { _sessionStore.Save(_lastRecord); RenderResult(); UploadRecord(_lastRecord, RenderResult); }
             catch (Exception e) { _resultText.text = "Result is in memory. Local save failed: " + e.Message + "\nFree space and Retry upload before closing."; }
         }

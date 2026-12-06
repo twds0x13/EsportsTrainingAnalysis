@@ -1,0 +1,243 @@
+using System;
+using System.Collections;
+using System.Linq;
+using EsportsTraining.Client.EyeCare;
+using EsportsTraining.Client.Networking;
+using EsportsTraining.Client.Persistence;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace EsportsTraining.Client.Core
+{
+    public sealed partial class StartupApplication
+    {
+        private IEnumerator SynchronizeEyeCare(long closedDurationMilliseconds, Action<bool> completed)
+        {
+            if (string.IsNullOrEmpty(_accountKey) || _eyeCareStore == null || _eyeCareState == null)
+            { completed?.Invoke(false); yield break; }
+            EyeCareResponse response = null;
+            ApiError error = null;
+            var pendingCloseDuration = closedDurationMilliseconds > 0
+                ? closedDurationMilliseconds
+                : _eyeCareState.PendingClosedDurationMilliseconds;
+            if (pendingCloseDuration > 0)
+            {
+                _eyeCareSyncRequired = true;
+                yield return _api.RecordApplicationResume(pendingCloseDuration, value => response = value, value => error = value);
+                if (response != null)
+                {
+                    _eyeCareState.PendingClosedDurationMilliseconds = 0;
+                    _eyeCareSyncRequired = false;
+                }
+            }
+            if (error == null && response == null)
+                yield return _api.GetEyeCare(value => response = value, value => error = value);
+            if (error != null || response == null)
+            {
+                _eyeCareState.Validate();
+                _eyeCareRestRequired = _eyeCareState.IsRestRequired(_clock.UtcNow);
+                if (_eyeCareRestRequired) ShowEyeCareRest();
+                completed?.Invoke(error == null);
+                yield break;
+            }
+
+            var pending = _sessionStore.LoadAll(_accountKey, out _localWarning)
+                .Where(record => record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded")
+                .ToArray();
+            var serverNow = response.ServerTimeUtc;
+            EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
+                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
+                response.TrainingEligibleAfterUtc, serverNow, _clock.UtcNow, pending.Length > 0);
+            foreach (var record in pending)
+            {
+                EyeCareRules.RecordSession(_eyeCareState, record.SessionId,
+                    record.Submission.ActiveDurationMs, record.Submission.EndedAtUtc);
+            }
+            try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
+            catch (Exception exception)
+            {
+                _localWarning = "Eye-care state could not be saved locally: " + exception.Message;
+                completed?.Invoke(false);
+                yield break;
+            }
+            UpdateEyeCareRestState();
+            if (_eyeCareState.PendingClosedDurationMilliseconds == 0) _eyeCareSyncRequired = false;
+            completed?.Invoke(true);
+        }
+
+        private void UpdateEyeCareRestState()
+        {
+            if (_eyeCareState == null) { _eyeCareRestRequired = false; return; }
+            _eyeCareRestRequired = _eyeCareState.IsRestRequired(_clock.UtcNow);
+            if (_eyeCareRestRequired) ShowEyeCareRest();
+            else if (_eyeCareGroup != null && _eyeCareGroup.gameObject.activeSelf)
+            {
+                SetGroupVisible(_eyeCareGroup, false);
+                ShowEyeCareReturnPage();
+            }
+        }
+
+        private void ShowEyeCareRest()
+        {
+            if (_eyeCareGroup == null || _eyeCareState == null) return;
+            _eyeCareRestRequired = _eyeCareState.IsRestRequired(_clock.UtcNow);
+            if (!_eyeCareRestRequired) { UpdateEyeCareRestState(); return; }
+            if (!_eyeCareGroup.gameObject.activeSelf) _eyeCareReturnPage = _flow.CurrentPage;
+            _eyeCareResultVisibleDuringRest = false;
+            _viewEyeCareResultButton.gameObject.SetActive(_eyeCareReturnPage == AppPage.Result);
+            if (_flow != null && _flow.CurrentPage != AppPage.Training)
+            {
+                foreach (var group in new[] { _homeGroup, _configGroup, _settingsGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup })
+                    if (group != null) SetGroupVisible(group, false);
+                SetGroupVisible(_eyeCareGroup, true);
+            }
+            var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
+            _eyeCareCountdown.text = string.Format("{0:00}:{1:00} remaining", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
+            _eyeCareStatus.text = "Your required five-minute rest is in progress. You may view/confirm the result, but cannot start another session or change eye-care settings.";
+            if (_eyeCareResultBanner != null)
+                _eyeCareResultBanner.text = "Eye-care rest: " + _eyeCareCountdown.text + " — you may review this result; another session is blocked.";
+        }
+
+        private void UpdateEyeCareWorkflow()
+        {
+            if (_eyeCareState == null) return;
+            if (_eyeCareRestRequired)
+            {
+                if (_eyeCareState.RestUntilUtc.HasValue && _eyeCareState.RestUntilUtc.Value <= _clock.UtcNow)
+                {
+                    _eyeCareState.RestUntilUtc = null;
+                    _eyeCareState.AccumulatedTrainingMilliseconds = 0;
+                    _eyeCareRestRequired = false;
+                    _eyeCareResultVisibleDuringRest = false;
+                    if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
+                    if (!string.IsNullOrEmpty(_accountKey)) _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
+                    UpdateEyeCareRestState();
+                }
+                else if (_eyeCareResultVisibleDuringRest && _flow.CurrentPage == AppPage.Result)
+                {
+                    var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
+                    _eyeCareCountdown.text = string.Format("{0:00}:{1:00} remaining", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
+                    if (_eyeCareResultBanner != null)
+                        _eyeCareResultBanner.text = "Eye-care rest: " + _eyeCareCountdown.text + " — review the result; another session is blocked.";
+                }
+                else ShowEyeCareRest();
+            }
+        }
+
+        private void ViewEyeCareResult()
+        {
+            if (_eyeCareReturnPage != AppPage.Result) return;
+            _eyeCareResultVisibleDuringRest = true;
+            SetGroupVisible(_eyeCareGroup, false);
+            SetGroupVisible(_resultGroup, true);
+        }
+
+        private void ShowEyeCareReturnPage()
+        {
+            switch (_eyeCareReturnPage)
+            {
+                case AppPage.TrainingSetup: SetGroupVisible(_configGroup, true); break;
+                case AppPage.Result: SetGroupVisible(_resultGroup, true); break;
+                case AppPage.Settings: SetGroupVisible(_settingsGroup, true); RefreshEyeCareSettingsView(); break;
+                case AppPage.History: SetGroupVisible(_historyGroup, true); break;
+                case AppPage.Leaderboard: SetGroupVisible(_boardGroup, true); break;
+                default: SetGroupVisible(_homeGroup, true); break;
+            }
+        }
+
+        private void ConfirmEyeCareRest()
+        {
+            UpdateEyeCareWorkflow();
+            if (_eyeCareRestRequired) return;
+            StartCoroutine(SynchronizeEyeCare(0, success =>
+            {
+                if (!success) return;
+                if (_eyeCareRestRequired) return;
+                _eyeCareResultVisibleDuringRest = false;
+                if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
+                ShowEyeCareReturnPage();
+            }));
+        }
+
+        private void SetEyeCareInterval(int intervalMinutes)
+        {
+            var index = (intervalMinutes - EyeCareRules.MinimumIntervalMinutes) / 5;
+            _eyeCareIntervalDropdown.SetValueWithoutNotify(Mathf.Clamp(index, 0, 9));
+        }
+
+        private int SelectedEyeCareInterval() => EyeCareRules.MinimumIntervalMinutes + 5 * _eyeCareIntervalDropdown.value;
+
+        private IEnumerator SaveSettingsWithEyeCare()
+        {
+            var requestedInterval = SelectedEyeCareInterval();
+            var currentInterval = _eyeCareState == null ? EyeCareRules.DefaultIntervalMinutes : _eyeCareState.IntervalMinutes;
+            var updateEyeCare = requestedInterval != currentInterval;
+            if (updateEyeCare && _eyeCareSyncRequired)
+            {
+                yield return SynchronizeEyeCare(0, _ => { });
+                if (_eyeCareSyncRequired) { _settingsError.text = "Synchronize eye-care state before changing its interval."; yield break; }
+            }
+            if (updateEyeCare)
+            {
+                bool account = false;
+                yield return EnsureAccount(value => account = value);
+                if (!account) { _settingsError.text = "Reconnect before changing the eye-care interval."; yield break; }
+                EyeCareResponse response = null;
+                ApiError error = null;
+                yield return _api.UpdateEyeCareInterval(requestedInterval, value => response = value, value => error = value);
+                if (error != null)
+                {
+                    if (error.StatusCode == 409)
+                    {
+                        _eyeCareRestRequired = true;
+                        yield return SynchronizeEyeCare(0, _ => { });
+                        ShowEyeCareRest();
+                    }
+                    _settingsError.text = "Eye-care setting was not saved. " + Describe(error);
+                    yield break;
+                }
+
+                if (response != null)
+                {
+                    if (_eyeCareState == null) _eyeCareState = new EyeCareLocalState();
+                    var pending = _sessionStore.LoadAll(_accountKey, out _localWarning).Any(record =>
+                        record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded");
+                    EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
+                        response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
+                        response.TrainingEligibleAfterUtc, response.ServerTimeUtc, _clock.UtcNow, pending);
+                    _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
+                    RefreshEyeCareSettingsView();
+                    UpdateEyeCareRestState();
+                }
+            }
+
+            try
+            {
+                _settingsStore.Save(new ClientSettings
+                {
+                    ApiBaseUrl = _apiUrlInput.text, ExitKey = _exitKeyDraft, MouseSensitivity = _sensitivityDraft,
+                    FullscreenMode = FullscreenModeValue(), ResolutionWidth = SelectedResolutionWidth(),
+                    ResolutionHeight = SelectedResolutionHeight(), FrameRate = SelectedFrameRate()
+                });
+                _settings = _settingsStore.Load();
+                InvalidateAccount();
+                _settingsLoadWarning = null;
+                _settingsError.text = string.Empty;
+                ApplyDisplaySettings();
+                _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
+                CloseSettings();
+                RefreshServiceAndConfigurations();
+            }
+            catch (Exception exception) { _settingsError.text = exception.Message; }
+        }
+
+        private void RefreshEyeCareSettingsView()
+        {
+            if (_eyeCareState == null) return;
+            SetEyeCareInterval(_eyeCareState.IntervalMinutes);
+            _eyeCareIntervalDropdown.interactable = !_eyeCareState.IsRestRequired(_clock.UtcNow) && !_eyeCareRestRequired;
+            if (_eyeCareStatus != null)
+                _eyeCareStatus.text = "Break required every " + _eyeCareState.IntervalMinutes + " minutes. Rest duration is fixed at five minutes.";
+        }
+    }
+}

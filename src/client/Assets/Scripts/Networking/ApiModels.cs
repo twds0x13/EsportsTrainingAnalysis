@@ -81,6 +81,15 @@ namespace EsportsTraining.Client.Networking
         [JsonProperty("nickname")] public string Nickname { get; set; }
         [JsonProperty("nicknameUpdatedAtUtc")] public DateTimeOffset? NicknameUpdatedAtUtc { get; set; }
     }
+    public sealed class EyeCareResponse
+    {
+        [JsonProperty("intervalMinutes")] public int IntervalMinutes { get; set; }
+        [JsonProperty("accumulatedTrainingMilliseconds")] public long AccumulatedTrainingMilliseconds { get; set; }
+        [JsonProperty("restUntilUtc")] public DateTimeOffset? RestUntilUtc { get; set; }
+        [JsonProperty("trainingEligibleAfterUtc")] public DateTimeOffset? TrainingEligibleAfterUtc { get; set; }
+        [JsonProperty("serverTimeUtc")] public DateTimeOffset ServerTimeUtc { get; set; }
+        [JsonProperty("isRestRequired")] public bool IsRestRequired { get; set; }
+    }
     public sealed class ConnectivityAck { [JsonProperty("acceptedEventCount")] public int AcceptedEventCount { get; set; } }
     public sealed class LeaderboardEntry
     {

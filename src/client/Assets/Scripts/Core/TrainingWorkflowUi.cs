@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using LitMotion;
 using EsportsTraining.Client.Networking;
+using EsportsTraining.Client.EyeCare;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -17,7 +18,15 @@ namespace EsportsTraining.Client.Core
         private InputField _nicknameInput, _fromInput, _toInput;
         private Text _exitKeyText, _customLabel, _modeSpecificLabel, _movingSpeedLabel, _sampleIntervalLabel, _hiddenWaitLabel, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
         private Button _startButton, _historyNext, _boardNext, _retryResultButton;
-        private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup;
+        private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup, _eyeCareGroup;
+        private Text _eyeCareStatus, _eyeCareCountdown, _eyeCareResultBanner;
+        private Button _viewEyeCareResultButton;
+        private Dropdown _eyeCareIntervalDropdown;
+        private bool _eyeCareRestRequired;
+        private bool _eyeCareSyncRequired, _eyeCareResultVisibleDuringRest;
+        private AppPage _eyeCareReturnPage = AppPage.Home;
+        private EyeCareLocalState _eyeCareState;
+        private EyeCareStateStore _eyeCareStore;
         private RectTransform _historyRows, _boardRows;
         private readonly List<TrainingConfigurationResponse> _boardConfigurations = new List<TrainingConfigurationResponse>();
         private readonly List<TrainingConfigurationResponse> _fixedConfigurations = new List<TrainingConfigurationResponse>();
@@ -86,6 +95,7 @@ namespace EsportsTraining.Client.Core
             _resultGroup = FullPanel(parent, "Result Page", true);
             Label(_resultGroup.transform, "TRAINING RESULT", 0, 370, 1000, 50, 30);
             _resultText = Label(_resultGroup.transform, "", 0, 50, 1250, 540, 20);
+            _eyeCareResultBanner = Label(_resultGroup.transform, "", 0, 310, 1100, 36, 16);
             _resultText.alignment = TextAnchor.UpperLeft;
             CreateButton(_resultGroup.transform, "Train again", new Vector2(-450, -330), new Vector2(260, 50), AccentColor, () => NavigateTo(AppPage.TrainingSetup));
             _retryResultButton = CreateButton(_resultGroup.transform, "Retry upload", new Vector2(-150, -330), new Vector2(260, 50), AccentColor, () => UploadRecord(_lastRecord, RenderResult));
@@ -117,6 +127,13 @@ namespace EsportsTraining.Client.Core
             _boardConfigDropdown.onValueChanged.AddListener(_ => { PopulateMetrics(); ClearBoard(); });
             _metricDropdown.onValueChanged.AddListener(_ => ClearBoard()); _boardScopeDropdown.onValueChanged.AddListener(_ => { RebuildBoardConfigurations(); ClearBoard(); });
             _profileGroup = FullPanel(parent, "Account Page", true);
+            _eyeCareGroup = FullPanel(parent, "Eye Care Rest Page", true);
+            Label(_eyeCareGroup.transform, "EYE-CARE REST", 0, 250, 1000, 65, 32);
+            _eyeCareStatus = Label(_eyeCareGroup.transform, "Rest is required before the next training session.", 0, 120, 1100, 100, 21);
+            _eyeCareCountdown = Label(_eyeCareGroup.transform, "05:00 remaining", 0, 10, 600, 90, 42);
+            _viewEyeCareResultButton = CreateButton(_eyeCareGroup.transform, "View / confirm session result", new Vector2(0, -95), new Vector2(420, 50), new Color(.18f, .23f, .29f), ViewEyeCareResult);
+            _viewEyeCareResultButton.gameObject.SetActive(false);
+            CreateButton(_eyeCareGroup.transform, "Continue after rest", new Vector2(0, -160), new Vector2(380, 56), AccentColor, ConfirmEyeCareRest);
             Label(_profileGroup.transform, "ACCOUNT", 0, 285, 800, 60, 30);
             _profileStatus = Label(_profileGroup.transform, "", 0, 160, 1000, 100, 18);
             _nicknameInput = Field(_profileGroup.transform, "Public nickname", 0, 35, 500, "");
@@ -284,13 +301,17 @@ namespace EsportsTraining.Client.Core
         private void NavigateTo(AppPage page)
         {
             if (!IsAuthenticated()) return;
+            if (page == AppPage.TrainingSetup && (_eyeCareRestRequired || (_eyeCareState != null && _eyeCareState.IsRestRequired(_clock.UtcNow))))
+            { ShowEyeCareRest(); return; }
+            if (page == AppPage.TrainingSetup && _eyeCareSyncRequired)
+            { _configurationList.text = "Synchronize eye-care status with the server before starting training."; return; }
             if (_creating) { _configurationList.text = "Please wait for the current request."; return; }
             if (page == _flow.CurrentPage) return;
             if (!_flow.TryNavigate(page)) return;
             _viewEpoch++;
             ShowProfile(false, false);
             if (_pageEnterMotion.IsActive()) _pageEnterMotion.Cancel(); if (_pageExitMotion.IsActive()) _pageExitMotion.Cancel(); CancelAllControlMotions();
-            foreach (var group in new[] { _homeGroup, _configGroup, _settingsGroup, _trainingGroup, _resultGroup, _historyGroup, _boardGroup }) SetGroupVisible(group, false);
+            foreach (var group in new[] { _homeGroup, _configGroup, _settingsGroup, _trainingGroup, _resultGroup, _historyGroup, _boardGroup, _eyeCareGroup }) SetGroupVisible(group, false);
             var target = page == AppPage.Home ? _homeGroup : page == AppPage.TrainingSetup ? _configGroup : page == AppPage.Training ? _trainingGroup : page == AppPage.Result ? _resultGroup : page == AppPage.History ? _historyGroup : page == AppPage.Leaderboard ? _boardGroup : _settingsGroup;
             SetGroupVisible(target, true);
             AnimateControls(target, true);

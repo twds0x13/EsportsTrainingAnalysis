@@ -64,6 +64,12 @@ namespace EsportsTraining.Client.Networking
 
         public IEnumerator GetAccount(Action<AccountResponse> success, Action<ApiError> failure)
         { return SendJson("GET", "/api/v1/account", null, success, failure); }
+        public IEnumerator GetEyeCare(Action<EyeCareResponse> success, Action<ApiError> failure)
+        { return SendJson("GET", "/api/v1/account/eye-care", null, success, failure); }
+        public IEnumerator UpdateEyeCareInterval(int intervalMinutes, Action<EyeCareResponse> success, Action<ApiError> failure)
+        { return SendJson("PUT", "/api/v1/account/eye-care/settings", JsonConvert.SerializeObject(new { intervalMinutes }), success, failure); }
+        public IEnumerator RecordApplicationResume(long closedDurationMilliseconds, Action<EyeCareResponse> success, Action<ApiError> failure)
+        { return SendJson("POST", "/api/v1/account/eye-care/resume", JsonConvert.SerializeObject(new { closedDurationMilliseconds }), success, failure); }
         public IEnumerator SetNickname(string name, Action<AccountResponse> success, Action<ApiError> failure)
         { return SendJson("PUT", "/api/v1/account/nickname", JsonConvert.SerializeObject(new { nickname = name }), success, failure); }
         public IEnumerator GetHistory(string cursor, string from, string to, Action<SessionHistoryPage> success, Action<ApiError> failure)

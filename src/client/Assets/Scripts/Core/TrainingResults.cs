@@ -85,6 +85,8 @@ namespace EsportsTraining.Client.Core
                 else { record.SyncStatus = "Failed"; record.LastError = Describe(error); if (error != null && error.StatusCode == 410) _expiredUploads.Add(record.SessionId); }
             }
             try { _sessionStore.Save(record); } catch (Exception e) { record.LastError = "Upload state save failed: " + e.Message; }
+            if (record.SyncStatus == "Uploaded" && record.AccountKey == _accountKey && record.ApiBaseUrl == _settings.ApiBaseUrl)
+                yield return SynchronizeEyeCare(0, _ => { });
             _uploadBusy = false; complete?.Invoke();
         }
         private static string Describe(ApiError e)

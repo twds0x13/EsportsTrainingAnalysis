@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using EsportsTraining.Client.Networking;
+using EsportsTraining.Client.EyeCare;
 using EsportsTraining.Client.Persistence;
 using LitMotion;
 using UnityEngine;
@@ -83,13 +84,23 @@ namespace EsportsTraining.Client.Core
                 SetGroupVisible(_homeGroup, true);
                 AnimateControls(_homeGroup, true);
                 RefreshServiceAndConfigurations();
+                StartCoroutine(SynchronizeAuthenticatedEyeCare());
             }
         }
 
         private void Update() { UpdateTrainingWorkflow(); UpdateLetterboxBars(); }
         private void OnApplicationFocus(bool focused) { if (!focused) PauseForFocusLoss(); }
         private void OnApplicationPause(bool paused) { if (paused) PauseForFocusLoss(); }
-        private void OnApplicationQuit() { PreserveInterruptedRound(); }
+        private void OnApplicationQuit()
+        {
+            PreserveInterruptedRound();
+            if (_eyeCareState != null && !string.IsNullOrEmpty(_accountKey))
+            {
+                EyeCareRules.RecordApplicationClose(_eyeCareState, _clock.UtcNow);
+                try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
+                catch (Exception exception) { Debug.LogError("Could not save eye-care close time: " + exception.Message); }
+            }
+        }
 
         private void OnDestroy()
         {
@@ -184,14 +195,14 @@ namespace EsportsTraining.Client.Core
             var overlay = CreateRect("Settings Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             SetImage(overlay.gameObject, BackgroundColor);
             var group = overlay.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Settings Card", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 720f), Vector2.zero);
+            var card = CreateRect("Settings Card", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 820f), Vector2.zero);
             SetImage(card.gameObject, PanelColor);
-            CreateText(card, "Client settings", 27, FontStyle.Bold, Color.white, new Vector2(0f, 315f), new Vector2(800f, 54f), TextAnchor.MiddleCenter);
-            CreateText(card, "Display, training input and service settings", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 275f), new Vector2(800f, 30f), TextAnchor.MiddleCenter);
+            CreateText(card, "Client settings", 27, FontStyle.Bold, Color.white, new Vector2(0f, 365f), new Vector2(800f, 54f), TextAnchor.MiddleCenter);
+            CreateText(card, "Display, training input and service settings", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 325f), new Vector2(800f, 30f), TextAnchor.MiddleCenter);
             BuildSettingsEntries(card);
-            _settingsError = CreateText(card, "", 13, FontStyle.Normal, new Color(1f, 0.48f, 0.39f, 1f), new Vector2(0f, -285f), new Vector2(850f, 36f), TextAnchor.MiddleCenter);
-            CreateButton(card, "Save", new Vector2(-145f, -320f), new Vector2(230f, 50f), AccentColor, SaveSettings);
-            CreateButton(card, "Back", new Vector2(145f, -320f), new Vector2(230f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), CloseSettings);
+            _settingsError = CreateText(card, "", 13, FontStyle.Normal, new Color(1f, 0.48f, 0.39f, 1f), new Vector2(0f, -330f), new Vector2(850f, 36f), TextAnchor.MiddleCenter);
+            CreateButton(card, "Save", new Vector2(-145f, -375f), new Vector2(230f, 50f), AccentColor, SaveSettings);
+            CreateButton(card, "Back", new Vector2(145f, -375f), new Vector2(230f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), CloseSettings);
             return group;
         }
 
@@ -310,6 +321,7 @@ namespace EsportsTraining.Client.Core
                 SetGroupVisible(_homeGroup, true);
                 AnimateControls(_homeGroup, true);
                 RefreshServiceAndConfigurations();
+                StartCoroutine(SynchronizeAuthenticatedEyeCare());
             };
             Action<string> onFailure = error =>
             {
@@ -326,6 +338,14 @@ namespace EsportsTraining.Client.Core
             _loginRequest = null;
             _signInButton.interactable = true;
             _registerButton.interactable = true;
+        }
+
+        private IEnumerator SynchronizeAuthenticatedEyeCare()
+        {
+            bool account = false;
+            yield return EnsureAccount(value => account = value);
+            if (!account || _eyeCareState == null) yield break;
+            yield return SynchronizeEyeCare(0, _ => { });
         }
 
         private static void ExitApplication()
@@ -377,6 +397,7 @@ namespace EsportsTraining.Client.Core
             _exitKeyDraft = _settings.ExitKey;
             _sensitivityDraft = _settings.MouseSensitivity;
             _apiUrlInput.text = _settings.ApiBaseUrl;
+            RefreshEyeCareSettingsView();
             SelectSettingsValues();
             NavigateTo(AppPage.Settings);
         }
@@ -448,23 +469,16 @@ namespace EsportsTraining.Client.Core
 
         private void SaveSettings()
         {
-            try
-            {
-                var next = new ClientSettings { ApiBaseUrl = _apiUrlInput.text, ExitKey = _exitKeyDraft, MouseSensitivity = _sensitivityDraft, FullscreenMode = FullscreenModeValue(), ResolutionWidth = SelectedResolutionWidth(), ResolutionHeight = SelectedResolutionHeight(), FrameRate = SelectedFrameRate() };
-                _settingsStore.Save(next);
-                _settings = next;
-                InvalidateAccount();
-                _settingsLoadWarning = null;
-                _settingsError.text = "";
-                ApplyDisplaySettings();
-                _api = new ApiClient(_settings.ApiBaseUrl, _tokenProvider);
-                CloseSettings();
-                RefreshServiceAndConfigurations();
-            }
-            catch (Exception exception)
-            {
-                _settingsError.text = exception.Message;
-            }
+            if (_savingSettings) return;
+            StartCoroutine(SaveSettingsRoutine());
+        }
+
+        private bool _savingSettings;
+        private IEnumerator SaveSettingsRoutine()
+        {
+            _savingSettings = true;
+            yield return SaveSettingsWithEyeCare();
+            _savingSettings = false;
         }
 
                 private static void SetGroupVisible(CanvasGroup group, bool visible)
