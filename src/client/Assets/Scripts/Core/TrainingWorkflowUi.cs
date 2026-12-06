@@ -15,7 +15,7 @@ namespace EsportsTraining.Client.Core
         private InputField _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput;
         private InputField _preparationInput, _movingSpeedInput, _sampleIntervalInput, _hiddenWaitInput;
         private InputField _nicknameInput, _fromInput, _toInput;
-        private Text _exitKeyText, _customLabel, _modeSpecificLabel, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
+        private Text _exitKeyText, _customLabel, _modeSpecificLabel, _movingSpeedLabel, _sampleIntervalLabel, _hiddenWaitLabel, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
         private Button _startButton, _historyNext, _boardNext, _retryResultButton;
         private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup;
         private RectTransform _historyRows, _boardRows;
@@ -61,11 +61,11 @@ namespace EsportsTraining.Client.Core
             _preparationInput = Field(card, "Preparation s", 300, -120, 120, "3");
 
             _modeSpecificLabel = Label(card, "Mode-specific settings", -360, -155, 420, 24, 14);
-            _movingSpeedInput = Field(card, "Target speed m/s", -300, -210, 120, "1.5");
+            _movingSpeedInput = Field(card, "Target speed m/s", -300, -210, 120, "1.5", out _movingSpeedLabel);
             _trajectoryDropdown = Choice(card, "Trajectory", new Vector2(0, -210), new Vector2(250, 40));
             _trajectoryDropdown.AddOptions(new List<string> { "Random polyline", "Fixed polyline", "Random Bezier" });
-            _sampleIntervalInput = Field(card, "Sample interval ms", 300, -210, 120, "50");
-            _hiddenWaitInput = Field(card, "Hidden wait ms", -300, -210, 120, "0");
+            _sampleIntervalInput = Field(card, "Sample interval ms", 300, -210, 120, "50", out _sampleIntervalLabel);
+            _hiddenWaitInput = Field(card, "Hidden wait ms", -300, -210, 120, "0", out _hiddenWaitLabel);
 
             _setupHint = Label(card, "Choose a preset, or enable Customize to edit shared and mode-specific settings.", 0, -270, 910, 34, 14);
             _startButton = CreateButton(card, "Start training", new Vector2(-180, -340), new Vector2(300, 42), AccentColor, StartSelectedTraining);
@@ -135,7 +135,12 @@ namespace EsportsTraining.Client.Core
         { return CreateText(parent, text, size, FontStyle.Normal, Color.white, new Vector2(x, y), new Vector2(w, h), TextAnchor.MiddleCenter); }
         private static InputField Field(Transform parent, string label, float x, float y, float width, string initial)
         {
-            Label(parent, label, x, y + 28, width + 100, 25, 14);
+            Text unusedLabel;
+            return Field(parent, label, x, y, width, initial, out unusedLabel);
+        }
+        private static InputField Field(Transform parent, string label, float x, float y, float width, string initial, out Text labelText)
+        {
+            labelText = Label(parent, label, x, y + 28, width + 100, 25, 14);
             var input = CreateInputField(parent, new Vector2(x, y - 5), new Vector2(width, 36));
             input.gameObject.name = label + " Input"; input.text = initial; input.placeholder.GetComponent<Text>().text = ""; return input;
         }
@@ -222,8 +227,10 @@ namespace EsportsTraining.Client.Core
             var reaction = exercise == "ReactionTarget";
             _modeSpecificLabel.gameObject.SetActive(moving || reaction);
             foreach (var input in new[] { _movingSpeedInput, _sampleIntervalInput }) { input.gameObject.SetActive(moving); input.interactable = enabled; }
+            _movingSpeedLabel.gameObject.SetActive(moving); _sampleIntervalLabel.gameObject.SetActive(moving);
             _trajectoryDropdown.gameObject.SetActive(moving); _trajectoryDropdown.interactable = enabled;
             _hiddenWaitInput.gameObject.SetActive(reaction); _hiddenWaitInput.interactable = enabled;
+            _hiddenWaitLabel.gameObject.SetActive(reaction);
             _startButton.interactable = _fixedConfigurations.Count > 0 && !_creating;
             if (_fixedConfigurations.Count == 0)
             {
