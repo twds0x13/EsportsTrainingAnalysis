@@ -5,27 +5,38 @@ using System.Linq;
 using EsportsTraining.Client.Networking;
 using EsportsTraining.Client.Persistence;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 namespace EsportsTraining.Client.Core
 {
     public sealed partial class StartupApplication
     {
         private void OpenLeaderboards() { RebuildBoardConfigurations(); NavigateTo(AppPage.Leaderboard); if (_flow.CurrentPage == AppPage.Leaderboard) LoadLeaderboard(false); }
-        private readonly string[] _metricsCountdown = { "TargetCount", "ValidClickRate", "AllClicksPerMinute", "ValidClicksPerMinute", "AverageClickIntervalMs" };
-        private readonly string[] _metricsCount = { "ActiveDurationMs", "ValidClickRate", "AllClicksPerMinute", "ValidClicksPerMinute", "AverageClickIntervalMs" };
-        private string[] BoardMetrics { get { return _boardConfigurations.Count > 0 && _boardConfigurations[_boardConfigDropdown.value].EndConditionType == "TargetCount" ? _metricsCount : _metricsCountdown; } }
+        private string[] BoardMetrics
+        {
+            get
+            {
+                if (_boardConfigurations.Count == 0) return new string[0];
+                var config = _boardConfigurations[Mathf.Clamp(_boardConfigDropdown.value, 0, _boardConfigurations.Count - 1)];
+                var values = new List<string> { config.EndConditionType == "TargetCount" ? "ActiveDurationMs" : "TargetCount", "ValidClickRate", "AllClicksPerMinute", "ValidClicksPerMinute" };
+                if (config.ExerciseType == "FixedTarget") values.Add("AverageClickIntervalMs");
+                else if (config.ExerciseType == "MovingTarget") values.Add("CrosshairCoverageRate");
+                else if (config.ExerciseType == "ReactionTarget") { values.Add("AverageReactionTimeMs"); values.Add("FastestReactionTimeMs"); }
+                return values.ToArray();
+            }
+        }
         private void RebuildBoardConfigurations()
         {
-            _boardConfigurations.Clear(); _boardConfigurations.AddRange(_fixedConfigurations);
+            _boardConfigurations.Clear(); _boardConfigurations.AddRange(_allConfigurations);
             if (_boardScopeDropdown.value == 1 && _accountKey != null && _sessionStore != null)
             {
                 foreach (var record in _sessionStore.LoadAll(_accountKey, out _localWarning))
                 {
                     if (record.ApiBaseUrl != _settings.ApiBaseUrl || record.Session == null || record.ConfigurationVersion != "custom") continue;
-                    if (_boardConfigurations.Any(c => c.Version == "custom" && c.EndConditionType == record.Session.EndConditionType &&
+                    if (_boardConfigurations.Any(c => c.Version == "custom" && c.ExerciseType == record.Session.ExerciseType && c.EndConditionType == record.Session.EndConditionType &&
                      c.EndConditionValue == record.Session.EndConditionValue && JToken.DeepEquals(c.Snapshot, record.ConfigurationSnapshot))) continue;
                     _boardConfigurations.Add(new TrainingConfigurationResponse
                     {
-                        ExerciseType = "FixedTarget",
+                        ExerciseType = record.Session.ExerciseType,
                         Version = "custom",
                         EndConditionType = record.Session.EndConditionType,
                         EndConditionValue = record.Session.EndConditionValue,
@@ -34,9 +45,15 @@ namespace EsportsTraining.Client.Core
                 }
             }
             _boardConfigDropdown.ClearOptions();
-            var labels = _boardConfigurations.Select(c => c.Version + " | " + c.EndConditionValue + " " + c.EndConditionType +
-             (c.Version == "custom" ? " | size " + c.Snapshot["targetDiameterMeters"] + "m, distance " + c.Snapshot["distanceMeters"] + "m" : "")).ToList();
+            var labels = _boardConfigurations.Select(c => c.ExerciseType + " | " + c.Version + " | " + c.EndConditionValue + " " + c.EndConditionType +
+             (c.Version == "custom" ? " | " + CustomConfigurationLabel(c) : "")).ToList();
             if (labels.Count == 0) labels.Add("No presets"); _boardConfigDropdown.AddOptions(labels); _boardConfigDropdown.SetValueWithoutNotify(0);
+            PopulateMetrics();
+        }
+        private static string CustomConfigurationLabel(TrainingConfigurationResponse config)
+        {
+            var diameter = config.Snapshot["targetDiameterMeters"] ?? (config.Snapshot["targetRadiusMeters"] == null ? null : JToken.FromObject((float)config.Snapshot["targetRadiusMeters"] * 2f));
+            return "size " + diameter + "m, distance " + config.Snapshot["distanceMeters"] + "m";
         }
         private void PopulateMetrics() { _metricDropdown.ClearOptions(); _metricDropdown.AddOptions(new List<string>(BoardMetrics)); _metricDropdown.SetValueWithoutNotify(0); }
         private void ClearBoard() { _viewEpoch++; _boardCursor = null; _boardLocalOffset = 0; if (_boardRows != null) ClearRows(_boardRows); if (_boardStatus != null) _boardStatus.text = "Select filters and Show rankings."; }
@@ -48,7 +65,7 @@ namespace EsportsTraining.Client.Core
             if (!account || _boardConfigurations.Count == 0) { _boardStatus.text = "Sign in and load published presets first."; yield break; }
             var config = _boardConfigurations[_boardConfigDropdown.value]; var metric = BoardMetrics[_metricDropdown.value];
             if (!next) { _boardCursor = null; _boardLocalOffset = 0; }
-            var ascending = metric == "ActiveDurationMs" || metric == "AverageClickIntervalMs";
+            var ascending = metric == "ActiveDurationMs" || metric == "AverageClickIntervalMs" || metric == "AverageReactionTimeMs" || metric == "FastestReactionTimeMs";
             if (_boardScopeDropdown.value == 0)
             {
                 LeaderboardPage page = null; string error = null;
@@ -63,8 +80,8 @@ namespace EsportsTraining.Client.Core
             {
                 if (next) _boardLocalOffset += 10;
                 var records = _sessionStore.LoadAll(_accountKey, out _localWarning).Where(r => r.ApiBaseUrl == _settings.ApiBaseUrl && r.Submission != null && r.Session != null &&
-                 r.Session.EndConditionType == config.EndConditionType && r.Session.EndConditionValue == config.EndConditionValue && r.ConfigurationVersion == config.Version && JToken.DeepEquals(r.ConfigurationSnapshot, config.Snapshot) && !r.Submission.PauseOccurred && r.Submission.ConnectivityLogComplete && r.Session.ResultValidity != "Invalid" &&
-                 (metric != "AverageClickIntervalMs" || r.Submission.ExerciseMetrics.ContainsKey("averageClickIntervalMs"))).ToList();
+                 r.Session.ExerciseType == config.ExerciseType && r.Session.EndConditionType == config.EndConditionType && r.Session.EndConditionValue == config.EndConditionValue && r.ConfigurationVersion == config.Version && JToken.DeepEquals(r.ConfigurationSnapshot, config.Snapshot) && !r.Submission.PauseOccurred && r.Submission.ConnectivityLogComplete && r.Session.ResultValidity != "Invalid" &&
+                 HasLocalMetric(r, metric)).ToList();
                 records = ascending ? records.OrderBy(r => Score(r, metric)).ThenBy(r => r.SessionId).ToList() : records.OrderByDescending(r => Score(r, metric)).ThenBy(r => r.SessionId).ToList();
                 for (var i = _boardLocalOffset; i < Math.Min(records.Count, _boardLocalOffset + 10); i++)
                 {
@@ -85,11 +102,20 @@ namespace EsportsTraining.Client.Core
                 case "ValidClickRate": return s.ValidClickCount + s.InvalidClickCount == 0 ? 0 : s.ValidClickCount / (decimal)(s.ValidClickCount + s.InvalidClickCount);
                 case "ValidClicksPerMinute": return s.ActiveDurationMs == 0 ? 0 : s.ValidClickCount * 60000m / s.ActiveDurationMs;
                 case "AllClicksPerMinute": return s.ActiveDurationMs == 0 ? 0 : (s.ValidClickCount + s.InvalidClickCount) * 60000m / s.ActiveDurationMs;
-                default: return s.ExerciseMetrics["averageClickIntervalMs"];
+                case "AverageClickIntervalMs": return s.ExerciseMetrics["averageClickIntervalMs"];
+                case "CrosshairCoverageRate": return s.ExerciseMetrics["crosshairCoverageRate"];
+                case "AverageReactionTimeMs": return s.ExerciseMetrics["averageReactionTimeMs"];
+                case "FastestReactionTimeMs": return s.ExerciseMetrics["fastestReactionTimeMs"];
+                default: return 0;
             }
         }
+        private static bool HasLocalMetric(LocalSessionRecord record, string metric)
+        {
+            var key = metric == "AverageClickIntervalMs" ? "averageClickIntervalMs" : metric == "CrosshairCoverageRate" ? "crosshairCoverageRate" : metric == "AverageReactionTimeMs" ? "averageReactionTimeMs" : metric == "FastestReactionTimeMs" ? "fastestReactionTimeMs" : null;
+            return key == null || (record.Submission.ExerciseMetrics != null && record.Submission.ExerciseMetrics.ContainsKey(key));
+        }
         private static string ScoreText(string metric, decimal score)
-        { return metric == "ValidClickRate" ? score.ToString("P2") : score.ToString("0.00") + (metric.EndsWith("Ms", StringComparison.Ordinal) ? " ms" : metric.EndsWith("Minute", StringComparison.Ordinal) ? " /min" : " hits"); }
+        { return metric == "ValidClickRate" || metric == "CrosshairCoverageRate" ? score.ToString("P2") : score.ToString("0.00") + (metric.EndsWith("Ms", StringComparison.Ordinal) ? " ms" : metric.EndsWith("Minute", StringComparison.Ordinal) ? " /min" : " hits"); }
         private void OpenProfile()
         {
             if (!IsAuthenticated()) return;

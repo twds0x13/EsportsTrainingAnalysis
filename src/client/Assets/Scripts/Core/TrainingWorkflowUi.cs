@@ -10,16 +10,19 @@ namespace EsportsTraining.Client.Core
 {
     public sealed partial class StartupApplication
     {
-        private Dropdown _presetDropdown, _boardConfigDropdown, _metricDropdown, _boardScopeDropdown;
+        private Dropdown _exerciseDropdown, _presetDropdown, _endConditionDropdown, _trajectoryDropdown, _boardConfigDropdown, _metricDropdown, _boardScopeDropdown;
         private Toggle _customToggle;
         private InputField _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput;
+        private InputField _preparationInput, _movingSpeedInput, _sampleIntervalInput, _hiddenWaitInput;
         private InputField _nicknameInput, _fromInput, _toInput;
-        private Text _exitKeyText, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
+        private Text _exitKeyText, _customLabel, _modeSpecificLabel, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
         private Button _startButton, _historyNext, _boardNext, _retryResultButton;
         private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup;
         private RectTransform _historyRows, _boardRows;
         private readonly List<TrainingConfigurationResponse> _boardConfigurations = new List<TrainingConfigurationResponse>();
         private readonly List<TrainingConfigurationResponse> _fixedConfigurations = new List<TrainingConfigurationResponse>();
+        private readonly List<TrainingConfigurationResponse> _allConfigurations = new List<TrainingConfigurationResponse>();
+        private static readonly string[] ExerciseTypes = { "FixedTarget", "MovingTarget", "ReactionTarget" };
         private string _exitKeyDraft = "Escape";
         private bool _capturingKey;
         private string _historyCursor, _boardCursor;
@@ -28,26 +31,45 @@ namespace EsportsTraining.Client.Core
 
         private void BuildTrainingSetupControls(Transform card)
         {
-            _presetDropdown = Choice(card, "Published preset", new Vector2(0, 105), new Vector2(850, 44));
+            _exerciseDropdown = Choice(card, "Training mode", new Vector2(0, 215), new Vector2(600, 44));
+            _exerciseDropdown.AddOptions(new List<string> { "Fixed target", "Moving target", "Reaction target" });
+            _exerciseDropdown.onValueChanged.AddListener(_ => FilterTrainingConfigurations());
+            _presetDropdown = Choice(card, "Published preset", new Vector2(0, 155), new Vector2(850, 44));
             _presetDropdown.onValueChanged.AddListener(_ => ApplySelectedPreset());
+
             _customToggle = new GameObject("Custom parameters", typeof(RectTransform), typeof(Toggle)).GetComponent<Toggle>();
             _customToggle.transform.SetParent(card, false);
-            var toggleRect = _customToggle.GetComponent<RectTransform>(); toggleRect.sizeDelta = new Vector2(32, 32); toggleRect.anchoredPosition = new Vector2(-405, 45);
+            var toggleRect = _customToggle.GetComponent<RectTransform>(); toggleRect.sizeDelta = new Vector2(32, 32); toggleRect.anchoredPosition = new Vector2(-405, 105);
             var box = _customToggle.gameObject.AddComponent<Image>(); box.color = new Color(.25f, .3f, .38f);
             var check = CreateRect("Check", toggleRect, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(20, 20), Vector2.zero);
             var checkImage = check.gameObject.AddComponent<Image>(); checkImage.color = AccentColor;
             _customToggle.targetGraphic = box; _customToggle.graphic = checkImage;
-            Label(card, "Customize (valid local-only scores)", -205, 45, 350, 25, 15);
+            _customLabel = Label(card, "Customize (local-only ranking)", -205, 105, 350, 25, 15);
             _customToggle.onValueChanged.AddListener(_ => ApplySelectedPreset());
-            _endValueInput = Field(card, "Seconds / hits", 290, 45, 130, "60");
-            _diameterInput = Field(card, "Diameter m", -290, -30, 120, "1");
-            _distanceInput = Field(card, "Distance m", 0, -30, 120, "10");
-            _widthInput = Field(card, "Width m", 290, -30, 120, "4");
-            _heightInput = Field(card, "Height m", -290, -105, 120, "3");
-            _offsetXInput = Field(card, "Offset X m", 0, -105, 120, "0");
-            _offsetYInput = Field(card, "Offset Y m", 290, -105, 120, "0");
-            _setupHint = Label(card, "Sign in, choose a preset, then start.", 0, -165, 870, 36, 14);
-            _startButton = CreateButton(card, "Start training", new Vector2(0, -210), new Vector2(300, 42), AccentColor, StartSelectedTraining);
+
+            Label(card, "Shared settings", -360, 70, 420, 24, 14);
+            _endConditionDropdown = Choice(card, "End condition", new Vector2(-300, 10), new Vector2(250, 40));
+            _endConditionDropdown.AddOptions(new List<string> { "Countdown", "Target count" });
+            _endConditionDropdown.onValueChanged.AddListener(_ => UpdateEndValueHint());
+            _endValueInput = Field(card, "Seconds / hits", 0, 10, 120, "60");
+            _diameterInput = Field(card, "Target diameter m", 300, 10, 120, "1");
+            _distanceInput = Field(card, "Distance m", -300, -55, 120, "10");
+            _widthInput = Field(card, "Area width m", 0, -55, 120, "4");
+            _heightInput = Field(card, "Area height m", 300, -55, 120, "3");
+            _offsetXInput = Field(card, "Area offset X m", -300, -120, 120, "0");
+            _offsetYInput = Field(card, "Area offset Y m", 0, -120, 120, "0");
+            _preparationInput = Field(card, "Preparation s", 300, -120, 120, "3");
+
+            _modeSpecificLabel = Label(card, "Mode-specific settings", -360, -155, 420, 24, 14);
+            _movingSpeedInput = Field(card, "Target speed m/s", -300, -210, 120, "1.5");
+            _trajectoryDropdown = Choice(card, "Trajectory", new Vector2(0, -210), new Vector2(250, 40));
+            _trajectoryDropdown.AddOptions(new List<string> { "Random polyline", "Fixed polyline", "Random Bezier" });
+            _sampleIntervalInput = Field(card, "Sample interval ms", 300, -210, 120, "50");
+            _hiddenWaitInput = Field(card, "Hidden wait ms", -300, -210, 120, "0");
+
+            _setupHint = Label(card, "Choose a preset, or enable Customize to edit shared and mode-specific settings.", 0, -270, 910, 34, 14);
+            _startButton = CreateButton(card, "Start training", new Vector2(-180, -340), new Vector2(300, 42), AccentColor, StartSelectedTraining);
+            ApplySelectedPreset();
         }
         private void BuildTrainingWorkflow(Transform parent)
         {
@@ -169,33 +191,88 @@ namespace EsportsTraining.Client.Core
         }
         private void InstallConfigurations(TrainingConfigurationResponse[] configurations)
         {
+            _allConfigurations.Clear();
+            if (configurations != null) _allConfigurations.AddRange(configurations);
+            FilterTrainingConfigurations();
+            RebuildBoardConfigurations();
+            PopulateMetrics();
+        }
+        private void FilterTrainingConfigurations()
+        {
             _fixedConfigurations.Clear();
-            if (configurations != null) foreach (var config in configurations)
-                if (config.ExerciseType == "FixedTarget") _fixedConfigurations.Add(config);
-            _presetDropdown.ClearOptions(); _boardConfigDropdown.ClearOptions();
-            var labels = new List<string>(); foreach (var config in _fixedConfigurations)
+            var exercise = ExerciseTypes[Mathf.Clamp(_exerciseDropdown.value, 0, ExerciseTypes.Length - 1)];
+            _fixedConfigurations.AddRange(_allConfigurations.FindAll(c => c.ExerciseType == exercise));
+            var labels = new List<string>();
+            foreach (var config in _fixedConfigurations)
                 labels.Add(config.Version + " — " + config.EndConditionValue + (config.EndConditionType == "Countdown" ? " seconds" : " hits"));
-            if (labels.Count == 0) labels.Add("No fixed-target presets published");
-            _presetDropdown.AddOptions(labels); _boardConfigDropdown.AddOptions(labels);
-            _presetDropdown.SetValueWithoutNotify(0); _boardConfigDropdown.SetValueWithoutNotify(0);
-            ApplySelectedPreset(); RebuildBoardConfigurations(); PopulateMetrics();
+            if (labels.Count == 0) labels.Add("No " + exercise + " presets published");
+            _presetDropdown.ClearOptions(); _presetDropdown.AddOptions(labels); _presetDropdown.SetValueWithoutNotify(0);
+            ApplySelectedPreset();
         }
         private void ApplySelectedPreset()
         {
-            if (_endValueInput == null) return;
+            if (_endValueInput == null || _exerciseDropdown == null) return;
+            var exercise = ExerciseTypes[Mathf.Clamp(_exerciseDropdown.value, 0, ExerciseTypes.Length - 1)];
             var enabled = _customToggle.isOn;
-            foreach (var input in new[] { _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput }) input.interactable = enabled;
+            _endConditionDropdown.interactable = enabled;
+            _customLabel.text = enabled ? "Customize (valid local-only scores)" : "Customize";
+            var commonInputs = new[] { _endValueInput, _diameterInput, _distanceInput, _widthInput, _heightInput, _offsetXInput, _offsetYInput, _preparationInput };
+            foreach (var input in commonInputs) input.interactable = enabled;
+            var moving = exercise == "MovingTarget";
+            var reaction = exercise == "ReactionTarget";
+            _modeSpecificLabel.gameObject.SetActive(moving || reaction);
+            foreach (var input in new[] { _movingSpeedInput, _sampleIntervalInput }) { input.gameObject.SetActive(moving); input.interactable = enabled; }
+            _trajectoryDropdown.gameObject.SetActive(moving); _trajectoryDropdown.interactable = enabled;
+            _hiddenWaitInput.gameObject.SetActive(reaction); _hiddenWaitInput.interactable = enabled;
             _startButton.interactable = _fixedConfigurations.Count > 0 && !_creating;
-            if (_fixedConfigurations.Count == 0) return;
+            if (_fixedConfigurations.Count == 0)
+            {
+                _setupHint.text = "No presets are published for " + exercise + " yet.";
+                return;
+            }
             try
             {
-                var c = _fixedConfigurations[_presetDropdown.value]; var p = Training.FixedTargetParameters.Parse(c.Snapshot);
-                _endValueInput.text = c.EndConditionValue.ToString(); _diameterInput.text = F(p.TargetDiameterMeters); _distanceInput.text = F(p.DistanceMeters);
-                _widthInput.text = F(p.AreaWidthMeters); _heightInput.text = F(p.AreaHeightMeters); _offsetXInput.text = F(p.CenterXMeters); _offsetYInput.text = F(p.CenterYMeters);
-                _setupHint.text = "Trial preset | 3-second preparation | " + (_settings == null ? "Escape" : _settings.ExitKey) + " pauses/exits | " + (enabled ? "Custom: local-only" : "Standard: eligible if online and uninterrupted");
+                var c = _fixedConfigurations[Mathf.Clamp(_presetDropdown.value, 0, _fixedConfigurations.Count - 1)];
+                _endConditionDropdown.SetValueWithoutNotify(c.EndConditionType == "Countdown" ? 0 : 1);
+                _endValueInput.text = c.EndConditionValue.ToString(CultureInfo.InvariantCulture);
+                if (exercise == "FixedTarget")
+                {
+                    var p = Training.FixedTargetParameters.Parse(c.Snapshot);
+                    _diameterInput.text = F(p.TargetDiameterMeters); _distanceInput.text = F(p.DistanceMeters);
+                    _widthInput.text = F(p.AreaWidthMeters); _heightInput.text = F(p.AreaHeightMeters);
+                    _offsetXInput.text = F(p.CenterXMeters); _offsetYInput.text = F(p.CenterYMeters); _preparationInput.text = p.PreparationSeconds.ToString(CultureInfo.InvariantCulture);
+                }
+                else if (moving)
+                {
+                    var p = EsportsTraining.Client.Training.MovingTarget.MovingTargetParameters.Parse(c.Snapshot);
+                    _diameterInput.text = F(p.TargetRadiusMeters * 2); _distanceInput.text = F(p.DistanceMeters);
+                    _widthInput.text = F(p.AreaWidthMeters); _heightInput.text = F(p.AreaHeightMeters);
+                    _offsetXInput.text = F(p.CenterXMeters); _offsetYInput.text = F(p.CenterYMeters); _preparationInput.text = p.PreparationSeconds.ToString(CultureInfo.InvariantCulture);
+                    _movingSpeedInput.text = F(p.SpeedMetersPerSecond); _sampleIntervalInput.text = p.SampleIntervalMilliseconds.ToString(CultureInfo.InvariantCulture);
+                    _trajectoryDropdown.SetValueWithoutNotify(p.TrajectoryType == "FixedPolyline" ? 1 : p.TrajectoryType == "RandomBezier" ? 2 : 0);
+                }
+                else
+                {
+                    var p = EsportsTraining.Client.Training.ReactionTargetParameters.Parse(c.Snapshot);
+                    _diameterInput.text = F(p.TargetRadiusMeters * 2); _distanceInput.text = F(p.DistanceMeters);
+                    _widthInput.text = F(p.AreaWidthMeters); _heightInput.text = F(p.AreaHeightMeters);
+                    _offsetXInput.text = F(p.CenterXMeters); _offsetYInput.text = F(p.CenterYMeters); _preparationInput.text = p.PreparationSeconds.ToString(CultureInfo.InvariantCulture);
+                    _hiddenWaitInput.text = p.HiddenWaitMilliseconds.ToString(CultureInfo.InvariantCulture);
+                }
+                var specific = moving ? "Moving target: speed, trajectory, coverage sampling" : reaction ? "Reaction target: hidden wait" : "Fixed target: nine-position grid";
+                _setupHint.text = specific + " | " + (enabled ? "Custom settings are local-only." : "Preset may qualify for global rankings.");
             }
             catch (Exception e) { _setupHint.text = e.Message; _startButton.interactable = false; }
         }
+        private void UpdateEndValueHint()
+        {
+            if (_endValueInput == null || !_customToggle.isOn) return;
+            var countdown = _endConditionDropdown.value == 0;
+            _endValueInput.text = countdown ? Mathf.Clamp(ParseIntOrDefault(_endValueInput.text, 60), 30, 300).ToString(CultureInfo.InvariantCulture)
+                : Mathf.Clamp(ParseIntOrDefault(_endValueInput.text, 30), 20, 1000).ToString(CultureInfo.InvariantCulture);
+        }
+        private static int ParseIntOrDefault(string text, int fallback)
+        { int value; return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) ? value : fallback; }
         private static string F(float value) { return value.ToString("0.###", CultureInfo.InvariantCulture); }
         private void NavigateTo(AppPage page)
         {

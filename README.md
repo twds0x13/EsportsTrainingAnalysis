@@ -28,7 +28,7 @@ Unity 客户端限定使用不高于 C# 9.0 的语言特性。服务端目标框
 
 ## 当前实现与文档入口
 
-服务端已实现账号映射与资料、session、连接日志、成绩保存、个人历史、独立 JSON 配置加载和全局排行榜。Unity 客户端现提供注册/登录、九宫格固定靶训练、结算、本地保存与上传重试、个人历史和分项排行榜界面，见 [固定靶试玩与训练闭环](docs/fixed-target-trial.md)。正式标准参数尚未发布；本地身份联调选择 Keycloak，服务端保持对标准 OIDC/OAuth2 提供方的可替换边界。
+服务端已实现账号映射与资料、session、连接日志、成绩保存、个人历史、独立 JSON 配置加载和全局排行榜。Unity 客户端现提供注册/登录、固定靶/移动靶/反应靶试玩、结算、本地保存与上传重试、个人历史和分项排行榜界面。固定靶操作见[试玩闭环](docs/fixed-target-trial.md)，其余模式的初版试调参数见[三种模式试玩参数](docs/training-mode-trial-parameters.md)。本地身份联调选择 Keycloak，服务端保持对标准 OIDC/OAuth2 提供方的可替换边界。
 
 - [架构与依赖边界](docs/architecture.md)
 - [客户端实现草稿](docs/client-implementation-draft.md)

@@ -8,6 +8,7 @@ using EsportsTraining.Client.Networking;
 using EsportsTraining.Client.Persistence;
 using EsportsTraining.Client.Session;
 using EsportsTraining.Client.Training;
+using EsportsTraining.Client.Training.MovingTarget;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -21,8 +22,16 @@ namespace EsportsTraining.Client.Core
         private int _accountEpoch, _viewEpoch;
         private bool _creating, _uploadBusy, _roundEnding, _preparationPaused;
         private FixedTargetArena _arena;
+        private AimTrainingArena _aimArena;
         private FixedTargetRound _round;
+        private MovingTargetRound _movingRound;
+        private ReactionTargetRound _reactionRound;
+        private ReactionTargetPhase _lastReactionPhase;
+        private string _activeExerciseType;
         private FixedTargetParameters _roundParameters;
+        private MovingTargetParameters _movingParameters;
+        private ReactionTargetParameters _reactionParameters;
+        private int _preparationSeconds = 3;
         private ConnectivityLogTracker _connectivity;
         private LocalSessionRecord _activeRecord, _lastRecord;
         private long _roundStartStamp, _preparationStamp, _pausePreparationStamp, _preparationPauseTotal;
@@ -61,27 +70,67 @@ namespace EsportsTraining.Client.Core
         }
         private void StartSelectedTraining()
         {
-            if (_creating || _uploadBusy || _arena != null || _fixedConfigurations.Count == 0) return;
+            if (_creating || _uploadBusy || HasArena() || _fixedConfigurations.Count == 0) return;
             try
             {
-                var preset = _fixedConfigurations[_presetDropdown.value]; var parameters = FixedTargetParameters.Parse(preset.Snapshot);
-                int endValue = preset.EndConditionValue;
-                if (_customToggle.isOn)
+                var preset = _fixedConfigurations[Mathf.Clamp(_presetDropdown.value, 0, _fixedConfigurations.Count - 1)];
+                var exercise = preset.ExerciseType;
+                var custom = _customToggle.isOn;
+                var endType = custom ? (_endConditionDropdown.value == 0 ? "Countdown" : "TargetCount") : preset.EndConditionType;
+                var endValue = custom ? int.Parse(_endValueInput.text, CultureInfo.InvariantCulture) : preset.EndConditionValue;
+                JObject customSnapshot = null;
+                if (custom)
                 {
-                    endValue = int.Parse(_endValueInput.text, CultureInfo.InvariantCulture);
-                    parameters.TargetDiameterMeters = ParseFloat(_diameterInput.text); parameters.DistanceMeters = ParseFloat(_distanceInput.text);
-                    parameters.AreaWidthMeters = ParseFloat(_widthInput.text); parameters.AreaHeightMeters = ParseFloat(_heightInput.text);
-                    parameters.CenterXMeters = ParseFloat(_offsetXInput.text); parameters.CenterYMeters = ParseFloat(_offsetYInput.text);
+                    var diameter = ParseFloat(_diameterInput.text);
+                    var distance = ParseFloat(_distanceInput.text);
+                    var width = ParseFloat(_widthInput.text);
+                    var height = ParseFloat(_heightInput.text);
+                    var offsetX = ParseFloat(_offsetXInput.text);
+                    var offsetY = ParseFloat(_offsetYInput.text);
+                    var preparation = int.Parse(_preparationInput.text, CultureInfo.InvariantCulture);
+                    if (exercise == "FixedTarget")
+                    {
+                        var parameters = FixedTargetParameters.Parse(preset.Snapshot);
+                        parameters.TargetDiameterMeters = diameter; parameters.DistanceMeters = distance;
+                        parameters.AreaWidthMeters = width; parameters.AreaHeightMeters = height;
+                        parameters.CenterXMeters = offsetX; parameters.CenterYMeters = offsetY; parameters.PreparationSeconds = preparation;
+                        parameters.Validate(); new FixedTargetRound(endType, endValue, 0); customSnapshot = JObject.FromObject(parameters);
+                    }
+                    else if (exercise == "MovingTarget")
+                    {
+                        var parameters = MovingTargetParameters.Parse(preset.Snapshot);
+                        parameters.TargetRadiusMeters = diameter / 2f; parameters.DistanceMeters = distance;
+                        parameters.AreaWidthMeters = width; parameters.AreaHeightMeters = height;
+                        parameters.CenterXMeters = offsetX; parameters.CenterYMeters = offsetY; parameters.PreparationSeconds = preparation;
+                        parameters.SpeedMetersPerSecond = ParseFloat(_movingSpeedInput.text);
+                        parameters.SampleIntervalMilliseconds = int.Parse(_sampleIntervalInput.text, CultureInfo.InvariantCulture);
+                        parameters.TrajectoryType = _trajectoryDropdown.value == 1 ? "FixedPolyline" : _trajectoryDropdown.value == 2 ? "RandomBezier" : "RandomPolyline";
+                        parameters.Validate(); new MovingTargetRound(parameters, endType, endValue, 0); customSnapshot = JObject.FromObject(parameters);
+                    }
+                    else if (exercise == "ReactionTarget")
+                    {
+                        var parameters = ReactionTargetParameters.Parse(preset.Snapshot);
+                        parameters.TargetRadiusMeters = diameter / 2f; parameters.DistanceMeters = distance;
+                        parameters.AreaWidthMeters = width; parameters.AreaHeightMeters = height;
+                        parameters.CenterXMeters = offsetX; parameters.CenterYMeters = offsetY; parameters.PreparationSeconds = preparation;
+                        parameters.HiddenWaitMilliseconds = int.Parse(_hiddenWaitInput.text, CultureInfo.InvariantCulture);
+                        parameters.Validate(); new ReactionTargetRound(endType, endValue, parameters); customSnapshot = JObject.FromObject(parameters);
+                    }
+                    else throw new ArgumentException("Unsupported training mode.");
                 }
-                parameters.Validate(); new FixedTargetRound(preset.EndConditionType, endValue, 0);
+                else
+                {
+                    if (exercise == "FixedTarget") new FixedTargetRound(endType, endValue, 0);
+                    else if (exercise == "MovingTarget") new MovingTargetRound(MovingTargetParameters.Parse(preset.Snapshot), endType, endValue, 0);
+                    else if (exercise == "ReactionTarget") new ReactionTargetRound(endType, endValue, ReactionTargetParameters.Parse(preset.Snapshot));
+                    else throw new ArgumentException("Unsupported training mode.");
+                }
                 var request = new CreateSessionRequest
                 {
-                    SessionId = Guid.NewGuid(),
-                    ExerciseType = "FixedTarget",
-                    EndConditionType = preset.EndConditionType,
-                    EndConditionValue = endValue,
-                    StandardConfigurationVersion = _customToggle.isOn ? null : preset.Version,
-                    CustomConfigurationSnapshot = _customToggle.isOn ? JObject.FromObject(parameters) : null
+                    SessionId = Guid.NewGuid(), ExerciseType = exercise,
+                    EndConditionType = endType, EndConditionValue = endValue,
+                    StandardConfigurationVersion = custom ? null : preset.Version,
+                    CustomConfigurationSnapshot = customSnapshot
                 };
                 StartCoroutine(CreateTraining(request));
             }
@@ -103,28 +152,39 @@ namespace EsportsTraining.Client.Core
             if (_flow.CurrentPage != AppPage.TrainingSetup) { _setupHint.text = "Session created; reopen training to start another run."; yield break; }
             try
             {
-                _roundParameters = FixedTargetParameters.Parse(session.ConfigurationSnapshot);
-                _activeRecord = new LocalSessionRecord
+                _activeExerciseType = session.ExerciseType;
+                _round = null; _movingRound = null; _reactionRound = null; _arena = null; _aimArena = null;
+                if (session.ExerciseType == "FixedTarget")
                 {
-                    SessionId = session.SessionId,
-                    AccountKey = _accountKey,
-                    ExerciseType = "FixedTarget",
-                    ConfigurationVersion = session.ConfigurationVersion,
-                    ConfigurationSnapshot = session.ConfigurationSnapshot,
-                    Session = session,
-                    ApiBaseUrl = _settings.ApiBaseUrl,
-                    SyncStatus = "NotQueued"
-                };
+                    _roundParameters = FixedTargetParameters.Parse(session.ConfigurationSnapshot);
+                    _preparationSeconds = _roundParameters.PreparationSeconds;
+                    _round = new FixedTargetRound(session.EndConditionType, session.EndConditionValue, Guid.NewGuid().GetHashCode());
+                    var go = new GameObject("Fixed Target Arena"); _arena = go.AddComponent<FixedTargetArena>(); _arena.Build(_roundParameters); _arena.View.rect = GetLetterboxViewport();
+                }
+                else if (session.ExerciseType == "MovingTarget")
+                {
+                    _movingParameters = MovingTargetParameters.Parse(session.ConfigurationSnapshot); _preparationSeconds = _movingParameters.PreparationSeconds;
+                    _movingRound = new MovingTargetRound(_movingParameters, session.EndConditionType, session.EndConditionValue, Guid.NewGuid().GetHashCode());
+                    var go = new GameObject("Moving Target Arena"); _aimArena = go.AddComponent<AimTrainingArena>(); _aimArena.Build(_movingParameters.AreaWidthMeters, _movingParameters.AreaHeightMeters, _movingParameters.TargetRadiusMeters, _movingParameters.DistanceMeters, _movingParameters.FieldOfViewDegrees, _movingParameters.CenterXMeters, _movingParameters.CenterYMeters); _aimArena.View.rect = GetLetterboxViewport();
+                }
+                else if (session.ExerciseType == "ReactionTarget")
+                {
+                    _reactionParameters = ReactionTargetParameters.Parse(session.ConfigurationSnapshot); _preparationSeconds = _reactionParameters.PreparationSeconds;
+                    _reactionRound = new ReactionTargetRound(session.EndConditionType, session.EndConditionValue, _reactionParameters); _lastReactionPhase = ReactionTargetPhase.NotStarted;
+                    var go = new GameObject("Reaction Target Arena"); _aimArena = go.AddComponent<AimTrainingArena>(); _aimArena.Build(_reactionParameters.AreaWidthMeters, _reactionParameters.AreaHeightMeters, _reactionParameters.TargetRadiusMeters, _reactionParameters.DistanceMeters, _reactionParameters.FieldOfViewDegrees, _reactionParameters.CenterXMeters, _reactionParameters.CenterYMeters); _aimArena.View.rect = GetLetterboxViewport();
+                }
+                else throw new ArgumentException("Unsupported exercise type returned by server.");
+                _activeRecord = new LocalSessionRecord { SessionId = session.SessionId, AccountKey = _accountKey, ExerciseType = session.ExerciseType,
+                    ConfigurationVersion = session.ConfigurationVersion, ConfigurationSnapshot = session.ConfigurationSnapshot, Session = session,
+                    ApiBaseUrl = _settings.ApiBaseUrl, SyncStatus = "NotQueued" };
                 _sessionStore.Save(_activeRecord);
-                _round = new FixedTargetRound(session.EndConditionType, session.EndConditionValue, Guid.NewGuid().GetHashCode());
                 _connectivity = new ConnectivityLogTracker(); _roundEnding = false; _preparationPaused = false;
                 _preparationPauseTotal = 0; _lastCheckpoint = 0; _preparationStamp = _clock.GetMonotonicTimestamp();
-                var go = new GameObject("Fixed Target Arena"); _arena = go.AddComponent<FixedTargetArena>(); _arena.Build(_roundParameters); _arena.View.rect = GetLetterboxViewport();
                 NavigateTo(AppPage.Training); SetGroupVisible(_pauseGroup, false); CaptureCursor(true);
             }
             catch (Exception e) { DisposeArena(); _setupHint.text = "Could not start training: " + e.Message; }
         }
-        private long Elapsed(long stamp)
+private long Elapsed(long stamp)
         { return SystemClientTimeSource.ElapsedMilliseconds(_clock, stamp, _clock.GetMonotonicTimestamp()); }
         private void UpdateTrainingWorkflow()
         {
@@ -150,49 +210,112 @@ namespace EsportsTraining.Client.Core
             var exiting = keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || (exitKey != Key.None && keyboard[exitKey].wasPressedThisFrame));
             if (exiting)
             {
-                if (_arena != null) { if (_pauseGroup.gameObject.activeSelf) ResumeTraining(); else PauseForFocusLoss(); }
+                if (HasArena()) { if (_pauseGroup.gameObject.activeSelf) ResumeTraining(); else PauseForFocusLoss(); }
                 else if (_flow.CurrentPage == AppPage.Settings) CloseSettings();
                 else if (_profileGroup.gameObject.activeSelf) ShowProfile(false);
                 else if (_flow.CurrentPage == AppPage.TrainingSetup) GoHome();
                 else if (_flow.CurrentPage != AppPage.Home) NavigateTo(AppPage.Home);
                 return;
             }
-            if (_arena == null || _roundEnding || _pauseGroup.gameObject.activeSelf) return;
-            if (!_round.Started)
+            if (!HasArena() || _roundEnding || _pauseGroup.gameObject.activeSelf) return;
+            if (!RoundStarted())
             {
-                var remaining = _roundParameters.PreparationSeconds - (Elapsed(_preparationStamp) - _preparationPauseTotal) / 1000d;
+                var remaining = _preparationSeconds - (Elapsed(_preparationStamp) - _preparationPauseTotal) / 1000d;
                 _hud.text = "PREPARE  " + Math.Max(1, Math.Ceiling(remaining)) + "    |    " + _settings.ExitKey + " / Esc: pause & exit";
                 if (remaining <= 0)
                 {
                     _roundStartStamp = _clock.GetMonotonicTimestamp(); _roundStartedUtc = DateTimeOffset.UtcNow;
-                    _round.Start(0); if (_preparationPaused) { _round.Pause(0); _round.Resume(0); }
+                    StartRoundModel(); if (_preparationPaused) { PauseRound(0); ResumeRound(0); }
                     _connectivity.Observe(ConnectivityState.Connected, 0, _roundStartedUtc);
-                    _arena.ShowTarget(_round.TargetIndex); SaveCheckpoint(); _heartbeat = StartCoroutine(ObserveConnectivity());
+                    if (_arena != null) _arena.ShowTarget(_round.TargetIndex);
+                    else if (_movingRound != null) _aimArena.PlaceTarget(_movingRound.TargetPosition);
+                    else SyncReactionTarget();
+                    SaveCheckpoint(); _heartbeat = StartCoroutine(ObserveConnectivity());
                 }
                 return;
             }
-            var elapsed = Elapsed(_roundStartStamp); _round.Advance(elapsed);
-            if (!_round.Finished && Mouse.current != null && UnityEngine.Time.frameCount > _inputBlockedThroughFrame)
+            var elapsed = Elapsed(_roundStartStamp);
+            if (_round != null) _round.Advance(elapsed);
+            var mouse = Mouse.current;
+            var inputReady = UnityEngine.Time.frameCount > _inputBlockedThroughFrame;
+            if (_round != null)
             {
-                _arena.Look(Mouse.current.delta.ReadValue(), _settings.MouseSensitivity);
-                if (Mouse.current.leftButton.wasPressedThisFrame)
-                { _round.Click(_arena.IsAimOnTarget(), elapsed); _arena.ShowTarget(_round.TargetIndex); }
+                if (!RoundFinished() && mouse != null && inputReady)
+                {
+                    _arena.Look(mouse.delta.ReadValue(), _settings.MouseSensitivity);
+                    if (mouse.leftButton.wasPressedThisFrame) { _round.Click(_arena.IsAimOnTarget(), elapsed); _arena.ShowTarget(_round.TargetIndex); }
+                }
+            }
+            else if (_movingRound != null)
+            {
+                if (!RoundFinished() && mouse != null && inputReady) _aimArena.Look(mouse.delta.ReadValue(), _settings.MouseSensitivity);
+                var activeSampleTime = _movingRound.ActiveTimeAt(elapsed); _aimArena.RecordAim(activeSampleTime);
+                _movingRound.Advance(elapsed, _aimArena.AimAt); _aimArena.PlaceTarget(_movingRound.TargetPosition);
+                if (!RoundFinished() && mouse != null && inputReady && mouse.leftButton.wasPressedThisFrame)
+                    _movingRound.Click(_aimArena.AimPositionMeters(), elapsed);
+            }
+            else if (_reactionRound != null)
+            {
+                if (!RoundFinished() && mouse != null && inputReady) _aimArena.Look(mouse.delta.ReadValue(), _settings.MouseSensitivity);
+                AdvanceReaction(elapsed);
+                if (!RoundFinished() && mouse != null && inputReady && mouse.leftButton.wasPressedThisFrame)
+                {
+                    var accepted = _reactionRound.Click(elapsed, _aimArena.IsAimOnTarget(_aimArena.AimPositionMeters()));
+                    if (accepted) _aimArena.HideTarget();
+                }
+                SyncReactionTarget();
             }
             var session = _activeRecord.Session;
-            var progress = session.EndConditionType == "Countdown" ? Math.Max(0, session.EndConditionValue - _round.ActiveDurationMs / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + "s left" : _round.Hits + " / " + session.EndConditionValue + " hits";
-            var total = _round.Hits + _round.Misses;
-            _hud.text = progress + " | Hits " + _round.Hits + " Misses " + _round.Misses + " Accuracy " + (total == 0 ? 0 : _round.Hits / (double)total).ToString("P0") +
-             " | " + (_round.PauseOccurred ? "INVALID (paused)" : "") + " " + _settings.ExitKey + " / Esc: pause";
+            var activeMs = RoundActiveDuration(); var hits = RoundHits(); var misses = RoundMisses();
+            var progress = session.EndConditionType == "Countdown" ? Math.Max(0, session.EndConditionValue - activeMs / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + "s left" : hits + " / " + session.EndConditionValue + " hits";
+            var total = hits + misses;
+            _hud.text = progress + " | Hits " + hits + " Misses " + misses + " Accuracy " + (total == 0 ? 0 : hits / (double)total).ToString("P0") +
+             " | " + (RoundPauseOccurred() ? "INVALID (paused)" : "") + " " + _settings.ExitKey + " / Esc: pause";
             if (elapsed - _lastCheckpoint >= 2000) SaveCheckpoint();
-            if (_round.Finished) CompleteRound();
+            if (RoundFinished()) CompleteRound();
         }
+        private bool HasArena() { return _arena != null || _aimArena != null; }
+        private bool RoundStarted() { return _round != null ? _round.Started : _movingRound != null ? _movingRound.Started : _reactionRound != null && _reactionRound.Started; }
+        private bool RoundFinished() { return _round != null ? _round.Finished : _movingRound != null ? _movingRound.Finished : _reactionRound != null && _reactionRound.Finished; }
+        private bool RoundPauseOccurred() { return _round != null ? _round.PauseOccurred : _movingRound != null ? _movingRound.PauseOccurred : _reactionRound != null && _reactionRound.PauseOccurred; }
+        private long RoundActiveDuration() { return _round != null ? _round.ActiveDurationMs : _movingRound != null ? _movingRound.ActiveDurationMs : _reactionRound != null ? _reactionRound.ActiveDurationMs : 0; }
+        private long RoundHits() { return _round != null ? _round.Hits : _movingRound != null ? _movingRound.Hits : _reactionRound != null ? _reactionRound.Hits : 0; }
+        private long RoundMisses() { return _round != null ? _round.Misses : _movingRound != null ? _movingRound.Misses : _reactionRound != null ? _reactionRound.Misses : 0; }
+        private void StartRoundModel() { if (_round != null) _round.Start(0); else if (_movingRound != null) _movingRound.Start(0); else _reactionRound.Start(0); }
+        private void PauseRound(long elapsed)
+        {
+            if (_round != null) _round.Pause(elapsed);
+            else if (_movingRound != null) { if (_aimArena != null) _movingRound.Advance(elapsed, _aimArena.AimAt); _movingRound.Pause(elapsed); }
+            else _reactionRound.Pause(elapsed);
+        }
+        private void ResumeRound(long elapsed) { if (_round != null) _round.Resume(elapsed); else if (_movingRound != null) _movingRound.Resume(elapsed); else _reactionRound.Resume(elapsed); }
+        private void AdvanceReaction(long elapsed)
+        {
+            if (_reactionRound == null) return;
+            _reactionRound.Advance(elapsed);
+            if (_reactionRound.Phase != _lastReactionPhase)
+            {
+                _lastReactionPhase = _reactionRound.Phase;
+                if (_reactionRound.Phase == ReactionTargetPhase.TargetVisible) _aimArena.ShowRandomTarget();
+                else _aimArena.HideTarget();
+            }
+        }
+        private void SyncReactionTarget()
+        {
+            if (_reactionRound == null) return;
+            if (_reactionRound.Phase == ReactionTargetPhase.TargetVisible && !_aimArena.TargetVisible) _aimArena.ShowRandomTarget();
+            else if (_reactionRound.Phase != ReactionTargetPhase.TargetVisible && _aimArena.TargetVisible) _aimArena.HideTarget();
+            _lastReactionPhase = _reactionRound.Phase;
+        }
+        private bool HasRoundPause() { return _round != null ? _round.Paused : _movingRound != null ? _movingRound.Paused : _reactionRound != null && _reactionRound.Paused; }
+
         private IEnumerator ObserveConnectivity()
         {
-            while (_arena != null && !_roundEnding)
+            while (HasArena() && !_roundEnding)
             {
-                yield return new WaitForSecondsRealtime(5); if (_arena == null || _roundEnding) yield break;
+                yield return new WaitForSecondsRealtime(5); if (!HasArena() || _roundEnding) yield break;
                 bool connected = false; yield return new ApiClient(_settings.ApiBaseUrl, _tokenProvider, 3).CheckReadiness(() => connected = true, _ => { });
-                if (_arena == null || _roundEnding) yield break;
+                if (!HasArena() || _roundEnding) yield break;
                 var elapsed = Elapsed(_roundStartStamp);
                 _connectivity.Observe(connected ? ConnectivityState.Connected : ConnectivityState.Disconnected, elapsed, _roundStartedUtc.AddMilliseconds(elapsed)); SaveCheckpoint();
                 if (connected && _connectivity.Events.Count > 0 && _connectivity.Events.Count <= 500)
@@ -206,38 +329,38 @@ namespace EsportsTraining.Client.Core
         { Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !capture; }
         private void PauseForFocusLoss()
         {
-            if (_arena == null || _roundEnding || _pauseGroup.gameObject.activeSelf) return;
-            if (_round.Started) _round.Pause(Elapsed(_roundStartStamp));
+            if (!HasArena() || _roundEnding || _pauseGroup.gameObject.activeSelf) return;
+            if (RoundStarted()) PauseRound(Elapsed(_roundStartStamp));
             else { _preparationPaused = true; _pausePreparationStamp = _clock.GetMonotonicTimestamp(); }
             _pauseMessage.text = "PAUSED\nThis run is invalid for rankings. Time and sampling are stopped.\nResume or end the run; your result will be saved.";
             SetGroupVisible(_pauseGroup, true); CaptureCursor(false); SaveCheckpoint();
         }
         private void ResumeTraining()
         {
-            if (_arena == null) return;
-            if (_round.Started) _round.Resume(Elapsed(_roundStartStamp)); else _preparationPauseTotal += Elapsed(_pausePreparationStamp);
+            if (!HasArena()) return;
+            if (RoundStarted()) ResumeRound(Elapsed(_roundStartStamp)); else _preparationPauseTotal += Elapsed(_pausePreparationStamp);
             SetGroupVisible(_pauseGroup, false); CaptureCursor(true); _inputBlockedThroughFrame = UnityEngine.Time.frameCount + 1;
         }
         private void EndEarly()
         {
-            if (_round == null) return;
-            if (!_round.Started)
+            if (!HasArena()) return;
+            if (!RoundStarted())
             {
-                _roundStartedUtc = DateTimeOffset.UtcNow; _roundStartStamp = _clock.GetMonotonicTimestamp(); _round.Start(0);
+                _roundStartedUtc = DateTimeOffset.UtcNow; _roundStartStamp = _clock.GetMonotonicTimestamp(); StartRoundModel();
                 _connectivity.Observe(ConnectivityState.Connected, 0, _roundStartedUtc);
             }
-            _round.FinishEarly(Elapsed(_roundStartStamp)); CompleteRound();
+            if (_round != null) _round.FinishEarly(Elapsed(_roundStartStamp)); else if (_movingRound != null) _movingRound.FinishEarly(Elapsed(_roundStartStamp)); else _reactionRound.FinishEarly(Elapsed(_roundStartStamp)); CompleteRound();
         }
         private void SaveCheckpoint()
         {
-            if (_activeRecord == null || _round == null || !_round.Started || _roundEnding) return;
+            if (_activeRecord == null || !RoundStarted() || _roundEnding) return;
             _lastCheckpoint = Elapsed(_roundStartStamp);
             _activeRecord.CheckpointStartedAtUtc = _roundStartedUtc; _activeRecord.CheckpointAtUtc = _roundStartedUtc.AddMilliseconds(_lastCheckpoint);
-            _activeRecord.CheckpointActiveMs = _round.ActiveDurationMs; _activeRecord.CheckpointHits = _round.Hits; _activeRecord.CheckpointMisses = _round.Misses;
+            _activeRecord.CheckpointActiveMs = RoundActiveDuration(); _activeRecord.CheckpointHits = RoundHits(); _activeRecord.CheckpointMisses = RoundMisses();
             _activeRecord.ConnectivityEvents = _connectivity.Events.Select(e => JObject.FromObject(e)).ToList();
             try { _sessionStore.Save(_activeRecord); }
             catch (Exception e)
-            { _round.Pause(Elapsed(_roundStartStamp)); SetGroupVisible(_pauseGroup, true); CaptureCursor(false); _pauseMessage.text = "Local save failed. Training paused.\n" + e.Message + "\nFree disk space before resuming."; }
+            { PauseRound(Elapsed(_roundStartStamp)); SetGroupVisible(_pauseGroup, true); CaptureCursor(false); _pauseMessage.text = "Local save failed. Training paused.\n" + e.Message + "\nFree disk space before resuming."; }
         }
         private void CompleteRound()
         {
@@ -247,12 +370,12 @@ namespace EsportsTraining.Client.Core
             {
                 StartedAtUtc = _roundStartedUtc,
                 EndedAtUtc = _roundStartedUtc.AddMilliseconds(wall),
-                ActiveDurationMs = Math.Min(_round.ActiveDurationMs, wall),
-                ValidClickCount = _round.Hits,
-                InvalidClickCount = _round.Misses,
-                PauseOccurred = _round.PauseOccurred,
+                ActiveDurationMs = Math.Min(RoundActiveDuration(), wall),
+                ValidClickCount = RoundHits(),
+                InvalidClickCount = RoundMisses(),
+                PauseOccurred = RoundPauseOccurred(),
                 ConnectivityLogComplete = _connectivity.Events.Count > 0,
-                ExerciseMetrics = _round.Metrics()
+                ExerciseMetrics = RoundMetrics()
             };
             _activeRecord.ConnectivityEvents = _connectivity.Events.Select(e => JObject.FromObject(e)).ToList();
             _activeRecord.ConnectivityLogComplete = _activeRecord.Submission.ConnectivityLogComplete;
@@ -261,10 +384,23 @@ namespace EsportsTraining.Client.Core
             try { _sessionStore.Save(_lastRecord); RenderResult(); UploadRecord(_lastRecord, RenderResult); }
             catch (Exception e) { _resultText.text = "Result is in memory. Local save failed: " + e.Message + "\nFree space and Retry upload before closing."; }
         }
+        private Dictionary<string, decimal> RoundMetrics()
+        {
+            if (_round != null) return _round.Metrics();
+            if (_movingRound != null) return _movingRound.Metrics();
+            var values = new Dictionary<string, decimal>();
+            if (_reactionRound != null && _reactionRound.AverageReactionTimeMs.HasValue)
+            { values["averageReactionTimeMs"] = _reactionRound.AverageReactionTimeMs.Value; values["fastestReactionTimeMs"] = _reactionRound.FastestReactionTimeMs.Value; }
+            return values;
+        }
         private void PreserveInterruptedRound()
-        { if (_arena != null && _round != null && _activeRecord != null && _round.Started) { _round.Pause(Elapsed(_roundStartStamp)); SaveCheckpoint(); } }
+        { if (HasArena() && _activeRecord != null && RoundStarted()) { PauseRound(Elapsed(_roundStartStamp)); SaveCheckpoint(); } }
         private void DisposeArena()
-        { CaptureCursor(false); if (_arena != null) { _arena.gameObject.SetActive(false); Destroy(_arena.gameObject); _arena = null; } }
+        {
+            CaptureCursor(false);
+            if (_arena != null) { _arena.gameObject.SetActive(false); Destroy(_arena.gameObject); _arena = null; }
+            if (_aimArena != null) { _aimArena.gameObject.SetActive(false); Destroy(_aimArena.gameObject); _aimArena = null; }
+        }
         private void RecoverInterruptedRecords()
         {
             foreach (var record in _sessionStore.LoadAll(_accountKey, out _localWarning))

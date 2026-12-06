@@ -26,13 +26,22 @@ namespace EsportsTraining.Client.Core
              (string.IsNullOrEmpty(_lastRecord.LastError) ? "" : "\n" + _lastRecord.LastError);
             _retryResultButton.interactable = !_uploadBusy && _lastRecord.SyncStatus != "Uploaded";
         }
-        private static string MetricsText(long hits, long misses, long ms, IDictionary<string, decimal> metrics)
+        private static string MetricsText(long hits, long misses, long ms, IDictionary<string, decimal> metrics, string exerciseType)
         {
-            var total = hits + misses; decimal interval;
-            return "Active time: " + (ms / 1000d).ToString("0.000") + " s\nAll clicks: " + total + "     Hits: " + hits + "     Misses: " + misses + "\n" +
-             "All clicks/min: " + (ms == 0 ? 0 : total * 60000m / ms).ToString("0.00") + "     Hits/min: " + (ms == 0 ? 0 : hits * 60000m / ms).ToString("0.00") + "\n" +
-             "Hit rate: " + (total == 0 ? 0 : hits / (decimal)total).ToString("P2") + "\nAverage hit interval: " +
-             (metrics != null && metrics.TryGetValue("averageClickIntervalMs", out interval) ? interval.ToString("0.00") + " ms" : "— (fewer than two hits)");
+            var total = hits + misses; decimal metric;
+            var result = "Active time: " + (ms / 1000d).ToString("0.000", CultureInfo.InvariantCulture) + " s\nAll clicks: " + total + "     Hits: " + hits + "     Misses: " + misses + "\n" +
+                "All clicks/min: " + (ms == 0 ? 0 : total * 60000m / ms).ToString("0.00", CultureInfo.InvariantCulture) + "     Hits/min: " + (ms == 0 ? 0 : hits * 60000m / ms).ToString("0.00", CultureInfo.InvariantCulture) + "\n" +
+                "Hit rate: " + (total == 0 ? 0 : hits / (decimal)total).ToString("P2", CultureInfo.InvariantCulture);
+            if (metrics == null) return result;
+            if (exerciseType == "FixedTarget") return result + "\nAverage hit interval: " + (metrics.TryGetValue("averageClickIntervalMs", out metric) ? metric.ToString("0.00", CultureInfo.InvariantCulture) + " ms" : "— (fewer than two hits)");
+            if (exerciseType == "MovingTarget") return result + "\nCrosshair coverage: " + (metrics.TryGetValue("crosshairCoverageRate", out metric) ? metric.ToString("P2", CultureInfo.InvariantCulture) : "— (no samples)");
+            if (exerciseType == "ReactionTarget")
+            {
+                var average = metrics.TryGetValue("averageReactionTimeMs", out metric) ? metric.ToString("0.00", CultureInfo.InvariantCulture) + " ms" : "— (no hits)";
+                var fastest = metrics.TryGetValue("fastestReactionTimeMs", out metric) ? metric.ToString("0", CultureInfo.InvariantCulture) + " ms" : "— (no hits)";
+                return result + "\nAverage reaction: " + average + "\nFastest reaction: " + fastest;
+            }
+            return result;
         }
         private string DescribeRecord(LocalSessionRecord r)
         {
@@ -40,13 +49,15 @@ namespace EsportsTraining.Client.Core
             return r.ConfigurationVersion + " | " + (r.Session == null ? "" : r.Session.EndConditionType + " " + r.Session.EndConditionValue) + "\n" +
              s.StartedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + " to " + s.EndedAtUtc.ToLocalTime().ToString("HH:mm:ss") + "\n" +
              Qualification(r) + " | Upload: " + r.SyncStatus + "\n" + (r.WasInterrupted ? "Recovered after interruption; data stops at last checkpoint.\n" : "") +
-             MetricsText(s.ValidClickCount, s.InvalidClickCount, s.ActiveDurationMs, s.ExerciseMetrics) + "\nServer received: " +
+             MetricsText(s.ValidClickCount, s.InvalidClickCount, s.ActiveDurationMs, s.ExerciseMetrics, r.ExerciseType) + "\nServer received: " +
              (r.Session?.ResultSubmittedAtUtc?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "not received") + "\nParameters: " + ParameterSummary(r.ConfigurationSnapshot);
         }
         private static string ParameterSummary(JObject p)
         {
-            return "Distance " + p["distanceMeters"] + " m | diameter " + p["targetDiameterMeters"] + " m | area " + p["areaWidthMeters"] + " x " + p["areaHeightMeters"] + " m" +
-          " | offset (" + p["centerXMeters"] + ", " + p["centerYMeters"] + ") m | FOV " + p["fieldOfViewDegrees"] + " deg";
+            if (p == null) return "Parameters unavailable";
+            if (p["trajectoryType"] != null) return "Area " + p["areaWidthMeters"] + " x " + p["areaHeightMeters"] + " m | target radius " + p["targetRadiusMeters"] + " m | speed " + p["speedMetersPerSecond"] + " m/s | samples " + p["sampleIntervalMilliseconds"] + " ms | " + p["trajectoryType"];
+            if (p["hiddenWaitMilliseconds"] != null) return "Hidden wait " + p["hiddenWaitMilliseconds"] + " ms";
+            return "Distance " + p["distanceMeters"] + " m | diameter " + p["targetDiameterMeters"] + " m | area " + p["areaWidthMeters"] + " x " + p["areaHeightMeters"] + " m | offset (" + p["centerXMeters"] + ", " + p["centerYMeters"] + ") m | FOV " + p["fieldOfViewDegrees"] + " deg";
         }
         private void UploadRecord(LocalSessionRecord record, Action complete)
         { if (record == null || _uploadBusy || record.SyncStatus == "Uploaded") return; StartCoroutine(UploadRecordCore(record, complete)); }
@@ -131,7 +142,7 @@ namespace EsportsTraining.Client.Core
             ClearRows(_historyRows); _historyStatus.text = "Server result details";
             Row(_historyRows, 0, s.ConfigurationVersion + " | " + s.EndConditionType + " " + s.EndConditionValue + " | " + s.ResultValidity + " / " + s.RankingScope + " / " + s.SyncStatus);
             Row(_historyRows, 1, "Start: " + s.StartedAtUtc + "\nEnd: " + s.EndedAtUtc + " | received: " + s.ResultSubmittedAtUtc);
-            var text = MetricsText(s.ValidClickCount ?? 0, s.InvalidClickCount ?? 0, s.ActiveDurationMs ?? 0, s.ExerciseMetrics).Split('\n');
+            var text = MetricsText(s.ValidClickCount ?? 0, s.InvalidClickCount ?? 0, s.ActiveDurationMs ?? 0, s.ExerciseMetrics, s.ExerciseType).Split('\n');
             for (var i = 0; i < text.Length; i += 2) Row(_historyRows, 2 + i / 2, string.Join("\n", text.Skip(i).Take(2)));
             Row(_historyRows, 5, "Reasons: " + string.Join(", ", s.InvalidReasonCodes) + "\n" + ParameterSummary(s.ConfigurationSnapshot));
         }

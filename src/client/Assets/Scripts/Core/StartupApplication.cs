@@ -167,15 +167,15 @@ namespace EsportsTraining.Client.Core
         {
             var page = CreateRect("Configuration Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             var group = page.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Configuration Card", page, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 620f), Vector2.zero);
+            var card = CreateRect("Configuration Card", page, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 760f), Vector2.zero);
             SetImage(card.gameObject, PanelColor);
-            CreateButton(card, "Back", new Vector2(-410f, 255f), new Vector2(150f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), GoHome);
-            CreateText(card, "Training configurations", 28, FontStyle.Bold, Color.white, new Vector2(0f, 250f), new Vector2(620f, 60f), TextAnchor.MiddleCenter);
-            _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 174f), new Vector2(880f, 55f), TextAnchor.UpperCenter);
+            CreateButton(card, "Back", new Vector2(-410f, 335f), new Vector2(150f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), GoHome);
+            CreateText(card, "Training configurations", 28, FontStyle.Bold, Color.white, new Vector2(0f, 335f), new Vector2(620f, 60f), TextAnchor.MiddleCenter);
+            _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 275f), new Vector2(880f, 55f), TextAnchor.UpperCenter);
             _configurationList.horizontalOverflow = HorizontalWrapMode.Wrap;
             _configurationList.verticalOverflow = VerticalWrapMode.Truncate;
             BuildTrainingSetupControls(card);
-            CreateButton(card, "Refresh", new Vector2(0f, -260f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
+            CreateButton(card, "Refresh", new Vector2(180f, -340f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
             return group;
         }
 

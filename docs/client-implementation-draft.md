@@ -1,9 +1,9 @@
 # Unity 客户端实现草稿
 
-- 整理日期：2026-12-03。
-- 状态：客户端基础设施与启动界面、Keycloak 浏览器登录及自助注册已实现并完成本地验证；固定靶完整训练链路、结算、历史与分项排行榜已实现，当前试运行入口见 [固定靶试玩与闭环](fixed-target-trial.md)。
+- 整理日期：2026-12-06。
+- 状态：客户端基础设施、登录注册及三种训练模式的首版完整闭环已实现；固定靶已有在线试玩验证。移动靶和反应靶使用版本化试调参数，可由共用 Customize 面板创建本地资格成绩。
 - 当前阶段：已锁定直接依赖；完成 API DTO/HTTP、页面流和弹窗管理、启动 UI、配置查询与空态、本地设置/session 文件恢复、单调与 UTC 时间源；本地 Keycloak OIDC Authorization Code + PKCE 登录、注册与受保护 API 联调已通过。
-- 目标：先打通一次固定靶训练从在线创建到结果落盘、上传和恢复的完整链路，再扩展其他训练与业务页面。
+- 目标：在复用固定靶 session 链路的基础上完成移动靶和反应靶试玩，验证规则、指标和成绩同步，再按实际试玩反馈调整版本化参数。
 
 ## 1. 接续入口与当前基线
 
@@ -18,9 +18,9 @@
 - [独立标准配置文件](training-configuration-files.md)
 - [本地 HTTPS 部署](../deploy/README.md)
 
-客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。`Startup` 场景已重建为相机与 `StartupApplication` 入口；运行时创建 uGUI 页面、Input System 事件系统、设置弹窗和缓动动画。页面路由由 `PageFlow` 校验，配置页通过当前 API 查询标准配置。固定靶、移动靶、账号资料和成绩展示尚未实现；登录和注册入口已实现。
+客户端使用 Unity 2022.3.62f3，C# 不高于 9.0，目标平台 Windows 和 Linux。`Startup` 场景已重建为相机与 `StartupApplication` 入口；运行时创建 uGUI 页面、Input System 事件系统、设置弹窗和缓动动画。页面路由由 `PageFlow` 校验，配置页通过当前 API 查询并按训练项目筛选标准配置。固定靶、移动靶和反应靶共用在线 session、准备/暂停/结束、落盘上传、历史与排行榜流程；训练配置提供通用 Customize 项及模式专属参数。
 
-服务端已实现账号、session、配置目录、历史与排行榜 API。配置查询端点受 JWT 保护；客户端采用浏览器 OIDC + PKCE，并保留环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 作为开发备用入口，token 只存于内存。标准配置目录已发布两套固定靶试玩配置。本地 OIDC 联调使用 Keycloak，外部 issuer、JWKS、audience、PKCE 注册/登录和受保护 API 已完成验证。
+服务端已实现账号、session、配置目录、历史与排行榜 API。配置查询端点受 JWT 保护；客户端采用浏览器 OIDC + PKCE，并保留环境变量 `ESPORTS_TRAINING_ACCESS_TOKEN` 作为开发备用入口，token 只存于内存。标准配置目录已发布固定靶、移动靶与反应靶试玩配置。本地 OIDC 联调使用 Keycloak，外部 issuer、JWKS、audience、PKCE 注册/登录和受保护 API 已完成验证。
 
 客户端设置保存在 `Application.persistentDataPath/client-settings.json`，只含 API Base URL；session 文件按账号哈希分区，主文件损坏时恢复 `.bak`。时间基础设施使用单调时钟测量经过时间、UTC 时钟记录绝对观测时刻；显示精度分层和训练计时规则留到对应业务批次落实。
 

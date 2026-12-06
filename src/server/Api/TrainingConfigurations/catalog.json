@@ -34,6 +34,82 @@
         "fieldOfViewDegrees": 70,
         "preparationSeconds": 3
       }
+    },
+    {
+      "exerciseType": "MovingTarget",
+      "version": "moving-trial-countdown-v1",
+      "endConditionType": "Countdown",
+      "value": 60,
+      "snapshot": {
+        "parameterSchema": 1,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "targetRadiusMeters": 0.2,
+        "speedMetersPerSecond": 1.5,
+        "sampleIntervalMilliseconds": 50,
+        "trajectoryType": "RandomPolyline",
+        "distanceMeters": 10,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0
+      }
+    },
+    {
+      "exerciseType": "MovingTarget",
+      "version": "moving-trial-count-v1",
+      "endConditionType": "TargetCount",
+      "value": 30,
+      "snapshot": {
+        "parameterSchema": 1,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "targetRadiusMeters": 0.2,
+        "speedMetersPerSecond": 1.5,
+        "sampleIntervalMilliseconds": 50,
+        "trajectoryType": "RandomPolyline",
+        "distanceMeters": 10,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0
+      }
+    },
+    {
+      "exerciseType": "ReactionTarget",
+      "version": "reaction-trial-countdown-v1",
+      "endConditionType": "Countdown",
+      "value": 60,
+      "snapshot": {
+        "parameterSchema": 1,
+        "hiddenWaitMilliseconds": 0,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "targetRadiusMeters": 0.25,
+        "distanceMeters": 10,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0
+      }
+    },
+    {
+      "exerciseType": "ReactionTarget",
+      "version": "reaction-trial-count-v1",
+      "endConditionType": "TargetCount",
+      "value": 30,
+      "snapshot": {
+        "parameterSchema": 1,
+        "hiddenWaitMilliseconds": 0,
+        "areaWidthMeters": 4,
+        "areaHeightMeters": 3,
+        "targetRadiusMeters": 0.25,
+        "distanceMeters": 10,
+        "fieldOfViewDegrees": 70,
+        "preparationSeconds": 3,
+        "centerXMeters": 0,
+        "centerYMeters": 0
+      }
     }
   ]
 }

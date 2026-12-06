@@ -2,7 +2,7 @@
 
 标准配置保存在 API 的 `TrainingConfigurations/` 目录，与程序代码分开发布。服务启动时读取目录顶层的全部 `*.json` 文件并合并为一份只读目录。可以按项目、结束方式或版本拆分文件；同一项目和结束方式可以同时发布多个版本，由客户端通过版本号选择。
 
-当前 `catalog.json` 发布两套九宫格固定靶试玩配置：`fixed-trial-countdown-v1`（60 秒）和 `fixed-trial-count-v1`（30 次命中）。距离 10 米、直径 1 米、区域 4×3 米，参数单位与操作见 [固定靶试玩与闭环](fixed-target-trial.md)。移动靶与反应靶配置尚未发布。JSON Schema 见 `docs/training-configuration-catalog.schema.json`，供编辑器校验文件形状；服务端另行校验跨文件版本唯一性和重复 JSON 字段。
+当前 `catalog.json` 为九宫格固定靶、移动靶和反应靶各发布倒计时与目标数量两套试玩配置。参数及其试调性质见[三种训练模式试玩参数](training-mode-trial-parameters.md)；固定靶操作见[固定靶试玩与训练闭环](fixed-target-trial.md)。JSON Schema 见 `docs/training-configuration-catalog.schema.json`，供编辑器校验文件形状；服务端另行校验跨文件版本唯一性和重复 JSON 字段。
 
 ## 文件格式
 
