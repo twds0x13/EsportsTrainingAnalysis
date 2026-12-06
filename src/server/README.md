@@ -23,6 +23,10 @@ Npgsql 用于 PostgreSQL readiness、账号与 session 持久化和排行榜查�
 - 首次修改可立即进行；之后每 30 秒最多成功修改一次（包括写入相同昵称），通过数据库原子更新控制并发。输入不合法返回 `400`；冷却期内返回 `429` 和 `Retry-After` 秒数，失败不重置冷却时间。
 - 资料响应不包含内部账号 ID、issuer 或 subject。session 的认证归属始终取自服务器解析的账号。
 
+## 护眼与训练时长 API
+
+`GET /api/v1/account/eye-care` 读取账号间隔、累计有效训练毫秒与休息截止时间；`PUT /api/v1/account/eye-care/settings` 更新 15–60 分钟触发间隔，强制休息中返回 `409 EyeCareRestInProgress`；`POST /api/v1/account/eye-care/resume` 记录客户端观察到的应用关闭时长。训练创建也会在强制休息期间返回 409。成功结果与幂等护眼累计在同一 PostgreSQL 事务更新，账号级 advisory lock 串行化间隔更新、结果完成与新 session 创建。实现说明见 [`docs/eye-care.md`](../../docs/eye-care.md)。
+
 ## 训练 API
 
 - GET /api/v1/training-configs：读取服务器配置中发布的不可变训练配置版本。

@@ -49,6 +49,26 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
             });
         }
 
+        if (conflictingId is null || conflictingId.Value.Lifecycle == SessionLifecycle.InProgress)
+        {
+            await EsportsTraining.Infrastructure.EyeCare.EyeCareDatabaseLock.AcquireAsync(
+                connection, transaction, session.OwnerId, cancellationToken);
+            await EsportsTraining.Infrastructure.EyeCare.PostgreSqlEyeCareRepository.EnsureStateAsync(
+                connection, transaction, session.OwnerId, cancellationToken);
+            await EsportsTraining.Infrastructure.EyeCare.PostgreSqlEyeCareRepository.ClearExpiredRestAsync(
+                connection, transaction, session.OwnerId, cancellationToken);
+            await using var restCheck = new NpgsqlCommand("""
+                SELECT rest_until_utc > clock_timestamp()
+                FROM account_eye_care_state WHERE account_id = @account_id;
+                """, connection, transaction);
+            restCheck.Parameters.AddWithValue("account_id", session.OwnerId);
+            if (await restCheck.ExecuteScalarAsync(cancellationToken) is true)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return new CreateSessionOutcome(CreateSessionStatus.EyeCareRestRequired, null);
+            }
+        }
+
         await using (var insert = new NpgsqlCommand("""
             INSERT INTO training_sessions (
                 session_id, owner_id, exercise_type, end_condition_type, end_condition_value,
@@ -340,6 +360,12 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
                 JsonSerializer.Serialize(result.Metrics.ExerciseMetrics));
             await update.ExecuteNonQueryAsync(cancellationToken);
         }
+
+        await EsportsTraining.Infrastructure.EyeCare.EyeCareDatabaseLock.AcquireAsync(
+            connection, transaction, ownerId, cancellationToken);
+        await EsportsTraining.Infrastructure.EyeCare.PostgreSqlEyeCareRepository.RecordCompletedSessionInTransactionAsync(
+            connection, transaction, ownerId, sessionId, session.ActiveDurationMs!.Value,
+            cancellationToken);
 
         var updated = await ReadSessionAsync(connection, transaction, sessionId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);

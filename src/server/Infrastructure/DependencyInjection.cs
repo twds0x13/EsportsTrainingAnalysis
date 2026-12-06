@@ -10,6 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using EsportsTraining.Application.Leaderboards;
 using EsportsTraining.Infrastructure.Leaderboards;
+using EsportsTraining.Application.EyeCare;
+using EsportsTraining.Infrastructure.EyeCare;
 
 namespace EsportsTraining.Infrastructure;
 
@@ -37,6 +39,8 @@ public static class DependencyInjection
         services.AddScoped<IAccountRepository, PostgreSqlAccountRepository>();
         services.AddScoped<ILeaderboardRepository, PostgreSqlLeaderboardRepository>();
         services.AddScoped<LeaderboardService>();
+        services.AddScoped<IEyeCareRepository, PostgreSqlEyeCareRepository>();
+        services.AddScoped<EyeCareService>();
         services.AddScoped<DatabaseInitializer>();
         services.AddHealthChecks()
             .AddCheck<PostgreSqlHealthCheck>("postgresql", tags: new[] { "ready" });

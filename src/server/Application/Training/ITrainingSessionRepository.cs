@@ -7,10 +7,11 @@ public enum CreateSessionStatus
     Created,
     Replayed,
     Expired,
-    Conflict
+    Conflict,
+    EyeCareRestRequired
 }
 
-public sealed record CreateSessionOutcome(CreateSessionStatus Status, SessionHistoryItem Session);
+public sealed record CreateSessionOutcome(CreateSessionStatus Status, SessionHistoryItem? Session);
 
 public enum AppendConnectivityStatus
 {

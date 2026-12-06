@@ -36,7 +36,7 @@ public sealed class TrainingSessionRepositoryTests
             Assert.Equal(CreateSessionStatus.Created, first.Status);
             Assert.Equal(CreateSessionStatus.Replayed, replay.Status);
             Assert.Equal(CreateSessionStatus.Conflict, conflict.Status);
-            Assert.Equal(session.Id, replay.Session.SessionId);
+            Assert.Equal(session.Id, replay.Session!.SessionId);
             Assert.Equal("InProgress", directLookup?.Lifecycle);
             Assert.DoesNotContain(history, item => item.SessionId == session.Id);
         });
@@ -183,7 +183,7 @@ public sealed class TrainingSessionRepositoryTests
                 versions.Add(reader.GetInt32(0));
             }
 
-            Assert.Equal(new[] { 1, 2, 3, 4 }, versions);
+            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, versions);
         }
         finally
         {

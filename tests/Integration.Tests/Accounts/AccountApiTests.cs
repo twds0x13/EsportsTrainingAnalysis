@@ -3,10 +3,12 @@ using System.Text.Json;
 using EsportsTraining.Api.Accounts;
 using EsportsTraining.Api.Controllers;
 using EsportsTraining.Application.Accounts;
+using EsportsTraining.Application.EyeCare;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Domain.Accounts;
 using EsportsTraining.Infrastructure.Accounts;
 using EsportsTraining.Infrastructure.Training;
+using EsportsTraining.Infrastructure.EyeCare;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +53,7 @@ public sealed class AccountApiTests
         var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
         var training = new TrainingSessionService(new EmptyConfigurationCatalog(), sessions, TimeProvider.System);
         var context = Context(services, "issuer-a", "same-subject");
-        var controller = new TrainingController(training, sessions, Current(context, accounts))
+        var controller = new TrainingController(training, sessions, Current(context, accounts), new EyeCareService(new PostgreSqlEyeCareRepository(database.DataSource)))
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };
@@ -61,7 +63,7 @@ public sealed class AccountApiTests
         var account = await accounts.ResolveAsync(new ExternalIdentity("issuer-a", "same-subject"), CancellationToken.None);
         Assert.NotNull(await sessions.GetByIdAsync(id, account.AccountId, CancellationToken.None));
         var other = Context(services, "issuer-b", "same-subject");
-        var otherController = new TrainingController(training, sessions, Current(other, accounts))
+        var otherController = new TrainingController(training, sessions, Current(other, accounts), new EyeCareService(new PostgreSqlEyeCareRepository(database.DataSource)))
         {
             ControllerContext = new ControllerContext { HttpContext = other }
         };
@@ -94,7 +96,7 @@ public sealed class AccountApiTests
         var context = Context(services, "issuer", "result-user");
         var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
         var training = new TrainingSessionService(new EmptyConfigurationCatalog(), sessions, TimeProvider.System);
-        var controller = new TrainingController(training, sessions, Current(context, accounts))
+        var controller = new TrainingController(training, sessions, Current(context, accounts), new EyeCareService(new PostgreSqlEyeCareRepository(database.DataSource)))
         {
             ControllerContext = new ControllerContext { HttpContext = context }
         };

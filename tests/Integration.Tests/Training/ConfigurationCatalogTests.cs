@@ -158,23 +158,25 @@ public sealed class ConfigurationCatalogTests
             Guid.NewGuid(), "FixedTarget", "TargetCount", 20, "v1", """{"size":2}"""), CancellationToken.None);
         Assert.NotNull(standard);
         Assert.NotNull(custom);
+        var standardSession = standard?.Session ?? throw new InvalidOperationException("Published configuration was not created.");
+        var customSession = custom?.Session ?? throw new InvalidOperationException("Custom configuration was not created.");
         directory.Write("catalog.json", Catalog(Entry("v2", endConditionType: "TargetCount", value: 20, snapshot: """{"size":3}""")));
         var restarted = new TrainingSessionService(new ConfigurationCatalog(directory.Path), repository, TimeProvider.System);
         Assert.Null(await restarted.CreateAsync(account.AccountId, new CreateTrainingSessionCommand(
             Guid.NewGuid(), "FixedTarget", "TargetCount", 20, "v1", null), CancellationToken.None));
-        foreach (var created in new[] { standard, custom })
+        foreach (var created in new[] { standardSession, customSession })
         {
-            var result = new TrainingResult(created.Session.CreatedAtUtc, created.Session.CreatedAtUtc,
+            var result = new TrainingResult(created.CreatedAtUtc, created.CreatedAtUtc,
                 new TrainingMetrics(20, 0, 0), false);
-            var connected = new ConnectivityLogEvent(Guid.NewGuid(), 0, ConnectivityState.Connected, 0, created.Session.CreatedAtUtc);
-            await restarted.AppendConnectivityEventsAsync(created.Session.SessionId, account.AccountId, new[] { connected }, CancellationToken.None);
-            var completed = await restarted.CompleteAsync(created.Session.SessionId, account.AccountId, result, true,
-                TrainingSessionService.ComputeResultFingerprint(created.Session.SessionId, account.AccountId, result, true), CancellationToken.None);
+            var connected = new ConnectivityLogEvent(Guid.NewGuid(), 0, ConnectivityState.Connected, 0, created.CreatedAtUtc);
+            await restarted.AppendConnectivityEventsAsync(created.SessionId, account.AccountId, new[] { connected }, CancellationToken.None);
+            var completed = await restarted.CompleteAsync(created.SessionId, account.AccountId, result, true,
+                TrainingSessionService.ComputeResultFingerprint(created.SessionId, account.AccountId, result, true), CancellationToken.None);
             Assert.Equal(CompleteSessionStatus.Completed, completed.Status);
-            Assert.Equal(created == standard ? "GlobalEligible" : "LocalOnly", completed.Session!.RankingScope);
+            Assert.Equal(created == standardSession ? "GlobalEligible" : "LocalOnly", completed.Session!.RankingScope);
             Assert.Equal("v1", completed.Session.ConfigurationVersion);
             using var snapshot = JsonDocument.Parse(completed.Session.ConfigurationSnapshotJson);
-            Assert.Equal(created == standard ? 1 : 2, snapshot.RootElement.GetProperty("size").GetInt32());
+            Assert.Equal(created == standardSession ? 1 : 2, snapshot.RootElement.GetProperty("size").GetInt32());
         }
     }
 

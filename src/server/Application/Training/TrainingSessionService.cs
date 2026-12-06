@@ -15,7 +15,7 @@ public sealed record CreateTrainingSessionCommand(
 
 public sealed record CreateTrainingSessionResult(
     CreateSessionStatus Status,
-    SessionHistoryItem Session);
+    SessionHistoryItem? Session);
 
 public sealed class TrainingSessionService
 {

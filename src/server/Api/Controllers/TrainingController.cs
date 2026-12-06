@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using EsportsTraining.Api.Accounts;
+using EsportsTraining.Application.EyeCare;
 using System.Text.Json;
 using EsportsTraining.Application.Training;
 using EsportsTraining.Domain.Training;
@@ -16,15 +17,18 @@ public sealed class TrainingController : ControllerBase
     private readonly TrainingSessionService _training;
     private readonly CurrentAccount _currentAccount;
     private readonly ITrainingSessionRepository _sessions;
+    private readonly EyeCareService _eyeCare;
 
     public TrainingController(
         TrainingSessionService training,
         ITrainingSessionRepository sessions,
-        CurrentAccount currentAccount)
+        CurrentAccount currentAccount,
+        EyeCareService eyeCare)
     {
         _training = training;
         _currentAccount = currentAccount;
         _sessions = sessions;
+        _eyeCare = eyeCare;
     }
 
     [HttpGet("training-configs")]
@@ -57,8 +61,9 @@ public sealed class TrainingController : ControllerBase
     {
         try
         {
+            var ownerId = await GetOwnerIdAsync(cancellationToken);
             var result = await _training.CreateAsync(
-                await GetOwnerIdAsync(cancellationToken),
+                ownerId,
                 new CreateTrainingSessionCommand(
                     request.SessionId,
                     request.ExerciseType,
@@ -73,6 +78,19 @@ public sealed class TrainingController : ControllerBase
                 return NotFound(Problem("The requested published training configuration was not found."));
             }
 
+            if (result.Status == CreateSessionStatus.EyeCareRestRequired)
+            {
+                var problem = new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "Eye-care rest is in progress.",
+                    Detail = "A new training session cannot be started until the required rest period has elapsed."
+                };
+                problem.Extensions["code"] = "EyeCareRestInProgress";
+                return Conflict(problem);
+            }
+
+            if (result.Session is null) throw new InvalidOperationException("The session operation returned no session.");
             var response = ToHistoryResponse(result.Session);
             return result.Status switch
             {
@@ -214,6 +232,11 @@ public sealed class TrainingController : ControllerBase
                 request.ConnectivityLogComplete,
                 fingerprint,
                 cancellationToken);
+
+            if (outcome.Status is CompleteSessionStatus.Completed or CompleteSessionStatus.Replayed)
+            {
+                await _eyeCare.RecordCompletedSessionAsync(ownerId, sessionId, request.ActiveDurationMs, cancellationToken);
+            }
 
             return outcome.Status switch
             {
