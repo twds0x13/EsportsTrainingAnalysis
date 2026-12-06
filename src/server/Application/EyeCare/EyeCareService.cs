@@ -39,6 +39,8 @@ public interface IEyeCareRepository
         Guid accountId, long closedDurationMilliseconds, CancellationToken cancellationToken);
 
     Task<EyeCareState> StartDeveloperRestPreviewAsync(Guid accountId, CancellationToken cancellationToken);
+
+    Task<EyeCareState> ShortenDeveloperRestAsync(Guid accountId, CancellationToken cancellationToken);
 }
 
 public sealed class EyeCareService(IEyeCareRepository repository)
@@ -64,6 +66,9 @@ public sealed class EyeCareService(IEyeCareRepository repository)
 
     public Task<EyeCareState> StartDeveloperRestPreviewAsync(Guid accountId, CancellationToken cancellationToken) =>
         repository.StartDeveloperRestPreviewAsync(accountId, cancellationToken);
+
+    public Task<EyeCareState> ShortenDeveloperRestAsync(Guid accountId, CancellationToken cancellationToken) =>
+        repository.ShortenDeveloperRestAsync(accountId, cancellationToken);
 
     public Task<UpdateEyeCareIntervalOutcome> UpdateIntervalAsync(
         Guid accountId,

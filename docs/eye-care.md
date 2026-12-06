@@ -26,11 +26,11 @@
 
 客户端登录后同步护眼状态。手动客户端验收应覆盖：达阈值后结束 session、结果页仍可查看、尝试训练被拦截、休息到期放行；休息中尝试改间隔返回冲突；关掉应用后分别等待 5 分钟以内和超过 5 分钟再启动。
 
-## 开发者 1 秒休息预览
+## 开发者护眼休息测试
 
-为了不必实际训练满 15 分钟即可手动检查休息 UI，Unity Editor 和 Development Build 在 Home 页提供 `DEV: Eye-care rest preview (1s)` 按钮。它调用仅开发环境可注册的 `POST /api/v1/dev/eye-care/rest-preview`，将当前认证账号的休息截止时间设为服务端当前时间后 1 秒，并清零该账号累计训练时间。自动化测试仍覆盖真实阈值、休息期间设置拒绝及 session 创建锁；该按钮只缩短休息展示时长，不模拟训练累计规则。
+为了检查完整护眼页面，Unity Editor 和 Development Build 的 Home 页提供开发者测试按钮，可将当前认证账号立即置于完整的 5 分钟护眼休息，并清零累计训练时间。护眼休息页面另有仅开发版本显示的“缩短计时至 0:01”按钮，用于在查看页面后快速结束休息。两个按钮分别调用仅开发环境可注册且要求认证的 `POST /api/v1/dev/eye-care/rest-preview` 与 `POST /api/v1/dev/eye-care/rest-preview/shorten`；缩短接口只缩短正在进行中的休息，不会新建休息。自动化测试继续覆盖完整五分钟时长、缩短行为、真实训练阈值、休息期间设置拒绝及 session 创建锁。
 
-服务端路由默认关闭。仅本地 Compose 开发时，在仓库根目录 `.env` 明确设置 `EYECARE_TESTING_ENABLED=true`，并保持 `API_BIND_ADDRESS=127.0.0.1`，然后刷新 API。服务端同时要求 ASP.NET Development 环境和该 loopback bind 配置；生产环境不会注册该路由。预览按钮会改写当前开发账号的护眼状态，因此使用开发/测试账号；检查完毕后将开关设回 `false` 并刷新 API。
+服务端路由默认关闭。仅本地 Compose 开发时，在仓库根目录 `.env` 明确设置 `EYECARE_TESTING_ENABLED=true`，并保持 `API_BIND_ADDRESS=127.0.0.1`，然后刷新 API。服务端同时要求 ASP.NET Development 环境和该 loopback bind 配置；生产环境不会注册该路由。两个开发按钮会改写当前账号的护眼状态，因此仅使用开发/测试账号；检查完毕后将开关设回 `false` 并刷新 API。
 
 
 ## 本地 HTTPS 探针说明

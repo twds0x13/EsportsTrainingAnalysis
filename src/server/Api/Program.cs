@@ -116,7 +116,23 @@ if (enableEyeCareRestPreview)
             state.ServerTimeUtc,
             state.IsRestRequired));
     }).RequireAuthorization();
+    app.MapPost("/api/v1/dev/eye-care/rest-preview/shorten", async (
+        CurrentAccount currentAccount,
+        EyeCareService eyeCare,
+        CancellationToken cancellationToken) =>
+    {
+        var account = await currentAccount.GetAsync(cancellationToken);
+        var state = await eyeCare.ShortenDeveloperRestAsync(account.AccountId, cancellationToken);
+        return Results.Ok(new EyeCareResponse(
+            state.IntervalMinutes,
+            state.AccumulatedTrainingMilliseconds,
+            state.RestUntilUtc,
+            state.TrainingEligibleAfterUtc,
+            state.ServerTimeUtc,
+            state.IsRestRequired));
+    }).RequireAuthorization();
 }
+
 app.MapHealthChecks("/health/live", new HealthCheckOptions
 {
     Predicate = _ => false

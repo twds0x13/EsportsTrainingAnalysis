@@ -82,18 +82,37 @@ public sealed class EyeCareRepositoryTests
     }
 
     [Fact]
-    public async Task Developer_rest_preview_sets_the_current_account_rest_to_one_second()
+    public async Task Developer_rest_preview_starts_a_five_minute_rest_that_can_be_shortened_to_one_second()
     {
         await using var database = await PostgreSqlTestDatabase.CreateAsync();
         var accounts = new PostgreSqlAccountRepository(database.DataSource);
         var account = await accounts.ResolveAsync(new ExternalIdentity("issuer", "developer-rest-preview"), TestContext.Current.CancellationToken);
         var eyeCare = new PostgreSqlEyeCareRepository(database.DataSource);
-        var state = await eyeCare.StartDeveloperRestPreviewAsync(account.AccountId, TestContext.Current.CancellationToken);
+        var started = await eyeCare.StartDeveloperRestPreviewAsync(account.AccountId, TestContext.Current.CancellationToken);
 
-        Assert.True(state.IsRestRequired);
-        Assert.Equal(0, state.AccumulatedTrainingMilliseconds);
-        Assert.NotNull(state.RestUntilUtc);
-        Assert.InRange((state.RestUntilUtc.Value - state.ServerTimeUtc).TotalMilliseconds, 1, 1000);
+        Assert.True(started.IsRestRequired);
+        Assert.Equal(0, started.AccumulatedTrainingMilliseconds);
+        Assert.NotNull(started.RestUntilUtc);
+        Assert.InRange((started.RestUntilUtc.Value - started.ServerTimeUtc).TotalMilliseconds, 299_000, 300_000);
+
+        var shortened = await eyeCare.ShortenDeveloperRestAsync(account.AccountId, TestContext.Current.CancellationToken);
+        Assert.True(shortened.IsRestRequired);
+        Assert.NotNull(shortened.RestUntilUtc);
+        Assert.InRange((shortened.RestUntilUtc.Value - shortened.ServerTimeUtc).TotalMilliseconds, 1, 1000);
+    }
+
+    [Fact]
+    public async Task Shorten_developer_rest_does_not_start_a_rest_when_none_is_active()
+    {
+        await using var database = await PostgreSqlTestDatabase.CreateAsync();
+        var accounts = new PostgreSqlAccountRepository(database.DataSource);
+        var account = await accounts.ResolveAsync(new ExternalIdentity("issuer", "developer-rest-not-active"), TestContext.Current.CancellationToken);
+        var eyeCare = new PostgreSqlEyeCareRepository(database.DataSource);
+
+        var state = await eyeCare.ShortenDeveloperRestAsync(account.AccountId, TestContext.Current.CancellationToken);
+
+        Assert.False(state.IsRestRequired);
+        Assert.Null(state.RestUntilUtc);
     }
 
     [Fact]

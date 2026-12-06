@@ -22,7 +22,7 @@ namespace EsportsTraining.Client.Core
         private Text _eyeCareStatus, _eyeCareCountdown, _eyeCareResultBanner;
         private Button _viewEyeCareResultButton;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        private Button _eyeCareRestPreviewButton;
+        private Button _eyeCareRestPreviewButton, _eyeCareShortenRestButton;
 #endif
         private Dropdown _eyeCareIntervalDropdown;
         private bool _eyeCareRestRequired;
@@ -137,6 +137,9 @@ namespace EsportsTraining.Client.Core
             _viewEyeCareResultButton = CreateButton(_eyeCareGroup.transform, "View / confirm session result", new Vector2(0, -95), new Vector2(420, 50), new Color(.18f, .23f, .29f), ViewEyeCareResult);
             _viewEyeCareResultButton.gameObject.SetActive(false);
             CreateButton(_eyeCareGroup.transform, "Continue after rest", new Vector2(0, -160), new Vector2(380, 56), AccentColor, ConfirmEyeCareRest);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _eyeCareShortenRestButton = CreateButton(_eyeCareGroup.transform, "开发者：缩短计时至 0:01", new Vector2(0, -235), new Vector2(420, 44), new Color(.48f, .35f, .18f), ShortenDeveloperEyeCareRest);
+#endif
             Label(_profileGroup.transform, "ACCOUNT", 0, 285, 800, 60, 30);
             _profileStatus = Label(_profileGroup.transform, "", 0, 160, 1000, 100, 18);
             _nicknameInput = Field(_profileGroup.transform, "Public nickname", 0, 35, 500, "");

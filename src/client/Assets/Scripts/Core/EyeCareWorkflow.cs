@@ -6,6 +6,7 @@ using EsportsTraining.Client.Networking;
 using EsportsTraining.Client.Persistence;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace EsportsTraining.Client.Core
 {
@@ -234,34 +235,45 @@ namespace EsportsTraining.Client.Core
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private void StartDeveloperEyeCareRestPreview()
         {
-            if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = false;
-            StartCoroutine(StartDeveloperEyeCareRestPreviewRoutine());
+            RunDeveloperEyeCareRestOperation(false);
         }
 
-        private IEnumerator StartDeveloperEyeCareRestPreviewRoutine()
+        private void ShortenDeveloperEyeCareRest()
+        {
+            RunDeveloperEyeCareRestOperation(true);
+        }
+
+        private void RunDeveloperEyeCareRestOperation(bool shorten)
+        {
+            var button = shorten ? _eyeCareShortenRestButton : _eyeCareRestPreviewButton;
+            if (button != null) button.interactable = false;
+            StartCoroutine(RunDeveloperEyeCareRestOperationRoutine(shorten, button));
+        }
+
+        private IEnumerator RunDeveloperEyeCareRestOperationRoutine(bool shorten, Button button)
         {
             bool account = false;
             yield return EnsureAccount(value => account = value);
             if (!account)
             {
-                if (_serviceStatus != null) _serviceStatus.text = "Sign in and connect to the local development API to preview eye-care rest.";
-                if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+                SetDeveloperEyeCareStatus(shorten, "请登录并连接本地开发 API 后再缩短休息时间。");
+                if (button != null) button.interactable = true;
                 yield break;
             }
 
             EyeCareResponse response = null;
             ApiError error = null;
-            yield return _api.StartDeveloperEyeCareRestPreview(value => response = value, value => error = value);
+            if (shorten)
+                yield return _api.ShortenDeveloperEyeCareRest(value => response = value, value => error = value);
+            else
+                yield return _api.StartDeveloperEyeCareRestPreview(value => response = value, value => error = value);
             if (error != null || response == null)
             {
-                if (_serviceStatus != null)
-                {
-                    if (error == null) _serviceStatus.text = "The development rest preview returned no state.";
-                    else if (error.StatusCode == 404)
-                        _serviceStatus.text = "Preview is disabled. Set EYECARE_TESTING_ENABLED=true in the local .env and refresh the API.";
-                    else _serviceStatus.text = "Eye-care preview failed: " + Describe(error);
-                }
-                if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+                if (error == null) SetDeveloperEyeCareStatus(shorten, "开发者护眼休息操作未返回状态。");
+                else if (error.StatusCode == 404)
+                    SetDeveloperEyeCareStatus(shorten, "开发者护眼休息功能未启用。请在本地 .env 中设置 EYECARE_TESTING_ENABLED=true，然后刷新 API。");
+                else SetDeveloperEyeCareStatus(shorten, "开发者护眼休息操作失败：" + Describe(error));
+                if (button != null) button.interactable = true;
                 yield break;
             }
 
@@ -274,10 +286,16 @@ namespace EsportsTraining.Client.Core
             _eyeCareSyncRequired = false;
             try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
             catch (Exception exception)
-            { Debug.LogError("The eye-care preview was activated, but local state could not be saved: " + exception.Message); }
+            { Debug.LogError("开发者护眼休息操作已完成，但无法保存本地状态：" + exception.Message); }
             UpdateEyeCareRestState();
             if (_eyeCareRestRequired) ShowEyeCareRest();
-            if (_eyeCareRestPreviewButton != null) _eyeCareRestPreviewButton.interactable = true;
+            if (button != null) button.interactable = true;
+        }
+
+        private void SetDeveloperEyeCareStatus(bool shorten, string message)
+        {
+            var target = shorten ? _eyeCareStatus : _serviceStatus;
+            if (target != null) target.text = message;
         }
 #endif
 

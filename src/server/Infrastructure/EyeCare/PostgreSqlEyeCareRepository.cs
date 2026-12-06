@@ -206,9 +206,31 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         await using (var command = new NpgsqlCommand("""
             UPDATE account_eye_care_state
             SET accumulated_training_ms = 0,
-                rest_until_utc = statement_timestamp() + interval '1 second',
-                training_eligible_after_utc = statement_timestamp() + interval '1 second'
+                rest_until_utc = statement_timestamp() + interval '5 minutes',
+                training_eligible_after_utc = statement_timestamp() + interval '5 minutes'
             WHERE account_id = @account_id;
+            """, connection, transaction))
+        {
+            command.Parameters.AddWithValue("account_id", accountId);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var state = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return state;
+    }
+
+    public async Task<EyeCareState> ShortenDeveloperRestAsync(
+        Guid accountId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
+        await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
+        await using (var command = new NpgsqlCommand("""
+            UPDATE account_eye_care_state
+            SET rest_until_utc = statement_timestamp() + interval '1 second',
+                training_eligible_after_utc = statement_timestamp() + interval '1 second'
+            WHERE account_id = @account_id AND rest_until_utc > statement_timestamp();
             """, connection, transaction))
         {
             command.Parameters.AddWithValue("account_id", accountId);

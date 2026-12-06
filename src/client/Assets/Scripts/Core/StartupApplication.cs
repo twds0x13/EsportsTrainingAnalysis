@@ -170,7 +170,7 @@ namespace EsportsTraining.Client.Core
             CreateButton(card, "Settings", new Vector2(0f, -72f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), OpenSettings);
             CreateButton(card, "Refresh service status", new Vector2(0f, -138f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshServiceAndConfigurations);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _eyeCareRestPreviewButton = CreateButton(card, "DEV: Eye-care rest preview (1s)", new Vector2(-100f, -198f), new Vector2(300f, 42f), new Color(.48f, .35f, .18f), StartDeveloperEyeCareRestPreview);
+            _eyeCareRestPreviewButton = CreateButton(card, "开发者测试：立刻进入护眼休息（5:00）", new Vector2(-100f, -198f), new Vector2(360f, 42f), new Color(.48f, .35f, .18f), StartDeveloperEyeCareRestPreview);
             CreateButton(card, "Exit", new Vector2(205f, -198f), new Vector2(160f, 42f), new Color(0.18f, 0.23f, 0.29f, 1f), ExitApplication);
 #else
             CreateButton(card, "Exit", new Vector2(0f, -198f), new Vector2(220f, 42f), new Color(0.18f, 0.23f, 0.29f, 1f), ExitApplication);

@@ -23,6 +23,10 @@ namespace EsportsTraining.Client.Tests
             yield return null;
 
             var root = GameObject.Find("Startup Application");
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Assert.IsNotNull(FindChild(root, "开发者测试：立刻进入护眼休息（5:00） Button").GetComponent<Button>());
+            Assert.IsNotNull(FindChild(root, "开发者：缩短计时至 0:01 Button").GetComponent<Button>());
+#endif
             var app = root == null ? null : root.GetComponent<StartupApplication>();
             Assert.IsNotNull(root);
             Assert.IsNotNull(root.GetComponent<StartupApplication>());
