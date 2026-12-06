@@ -88,38 +88,65 @@ namespace EsportsTraining.Client.Editor
         private static void WaitForApiReadiness()
         {
             var stopwatch = Stopwatch.StartNew();
-            WebException lastConnectionError = null;
+            string lastFailure = "No readiness response was received.";
             while (stopwatch.Elapsed < ReadinessTimeout)
             {
                 try
                 {
-                    var request = (HttpWebRequest)WebRequest.Create(ReadinessUrl);
-                    request.Method = "GET";
-                    request.Timeout = 2000;
-                    request.ReadWriteTimeout = 2000;
-                    using (var response = (HttpWebResponse)request.GetResponse())
+                    var startInfo = new ProcessStartInfo
                     {
-                        if (response.StatusCode == HttpStatusCode.OK) return;
-                        throw new InvalidOperationException("API readiness returned HTTP " + (int)response.StatusCode + ".");
+                        FileName = Environment.OSVersion.Platform == PlatformID.Win32NT ? "curl.exe" : "curl",
+                        Arguments = "--silent --show-error --fail --ssl-no-revoke --noproxy localhost,127.0.0.1 --connect-timeout 2 --max-time 5 --output " +
+                            (Environment.OSVersion.Platform == PlatformID.Win32NT ? "NUL" : "/dev/null") +
+                            " --write-out %{http_code} " + ReadinessUrl,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true
+                    };
+
+                    using (var process = Process.Start(startInfo))
+                    {
+                        if (process == null) throw new InvalidOperationException("curl could not be started.");
+                        var outputTask = process.StandardOutput.ReadToEndAsync();
+                        var errorTask = process.StandardError.ReadToEndAsync();
+                        if (!process.WaitForExit(7000))
+                        {
+                            try { process.Kill(); } catch (InvalidOperationException) { }
+                            throw new TimeoutException("curl exceeded its 7 second readiness request limit.");
+                        }
+                        Task.WaitAll(outputTask, errorTask);
+                        var output = outputTask.Result.Trim();
+                        var error = errorTask.Result.Trim();
+                        if (process.ExitCode == 0 && output == "200") return;
+
+                        lastFailure = "curl exit=" + process.ExitCode +
+                            (string.IsNullOrEmpty(output) ? string.Empty : ", HTTP=" + output) +
+                            (string.IsNullOrEmpty(error) ? string.Empty : ": " + error);
+                        if (error.IndexOf("certificate", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                            error.IndexOf("schannel", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                            error.IndexOf("revocation", StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            throw new InvalidOperationException(
+                                "HTTPS certificate validation failed. Import the local development root CA using deploy/README.md. " + lastFailure);
+                        }
                     }
                 }
-                catch (WebException exception)
+                catch (System.ComponentModel.Win32Exception exception)
                 {
-                    if (exception.Status == WebExceptionStatus.TrustFailure ||
-                        exception.Status == WebExceptionStatus.SecureChannelFailure)
-                    {
-                        throw new InvalidOperationException(
-                            "The API HTTPS certificate is not trusted. Import the local development root CA using deploy/README.md; certificate validation is not bypassed.",
-                            exception);
-                    }
-                    lastConnectionError = exception;
-                    Thread.Sleep(1000);
+                    throw new InvalidOperationException("curl was not found on PATH; install curl or add it to PATH.", exception);
                 }
+                catch (TimeoutException exception)
+                {
+                    lastFailure = exception.Message;
+                }
+
+                Thread.Sleep(1000);
             }
 
             throw new TimeoutException(
-                "Docker Compose updated the API container, but it did not become ready within " +
-                ReadinessTimeout.TotalSeconds + " seconds.", lastConnectionError);
+                "Docker Compose updated the API container, but " + ReadinessUrl +
+                " did not return HTTP 200 within " + ReadinessTimeout.TotalSeconds + " seconds. Last probe: " + lastFailure);
         }
 
         private static void PollRefresh()
