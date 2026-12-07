@@ -15,10 +15,11 @@ namespace EsportsTraining.Client.Core
 {
     public sealed partial class StartupApplication : MonoBehaviour
     {
-        private static readonly Color BackgroundColor = new Color(0.055f, 0.075f, 0.10f, 1f);
-        private static readonly Color PanelColor = new Color(0.10f, 0.13f, 0.17f, 1f);
-        private static readonly Color AccentColor = new Color(0.22f, 0.66f, 0.91f, 1f);
-        private static readonly Color MutedColor = new Color(0.63f, 0.69f, 0.75f, 1f);
+        private static readonly Color BackgroundColor = new Color32(24, 35, 43, 255);
+        private static readonly Color PanelColor = new Color32(32, 47, 57, 255);
+        private static readonly Color AccentColor = new Color32(139, 182, 255, 255);
+        private static readonly Color MutedColor = new Color32(175, 191, 204, 255);
+        private static Font _uiFont;
 
         private readonly PageFlow _flow = new PageFlow();
         private ClientSettingsStore _settingsStore;
@@ -61,7 +62,7 @@ namespace EsportsTraining.Client.Core
             catch (Exception exception)
             {
                 _settings = new ClientSettings();
-                _settingsLoadWarning = "Saved settings could not be restored; defaults are active. " + exception.Message;
+                _settingsLoadWarning = "无法恢复已保存的设置，现使用默认值。" + exception.Message;
                 _serviceStatus.text = _settingsLoadWarning;
             }
             var developmentToken = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_ACCESS_TOKEN");
@@ -88,7 +89,7 @@ namespace EsportsTraining.Client.Core
             }
         }
 
-        private void Update() { UpdateTrainingWorkflow(); UpdateLetterboxBars(); }
+        private void Update() { UpdateTrainingWorkflow(); }
         private void OnApplicationFocus(bool focused) { if (!focused) PauseForFocusLoss(); }
         private void OnApplicationPause(bool paused) { if (paused) PauseForFocusLoss(); }
         private void OnApplicationQuit()
@@ -98,7 +99,7 @@ namespace EsportsTraining.Client.Core
             {
                 EyeCareRules.RecordApplicationClose(_eyeCareState, _clock.UtcNow);
                 try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
-                catch (Exception exception) { Debug.LogError("Could not save eye-care close time: " + exception.Message); }
+                catch (Exception exception) { Debug.LogError("无法保存护眼关闭时间：" + exception.Message); }
             }
         }
 
@@ -133,81 +134,22 @@ namespace EsportsTraining.Client.Core
             _configGroup = BuildConfigurationPage(canvasObject.transform);
             _settingsGroup = BuildSettingsPage(canvasObject.transform);
             BuildTrainingWorkflow(canvasObject.transform);
-            BuildLetterboxBars(canvasObject.transform);
             SetGroupVisible(_loginGroup, true);
             SetGroupVisible(_homeGroup, false);
             SetGroupVisible(_configGroup, false);
             SetGroupVisible(_settingsGroup, false);
         }
 
-        private CanvasGroup BuildLoginPage(Transform parent)
-        {
-            var page = CreateRect("Login Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var group = page.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Login Card", page, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(620f, 420f), Vector2.zero);
-            SetImage(card.gameObject, PanelColor);
-            CreateText(card, "Sign in to continue", 26, FontStyle.Bold, Color.white, new Vector2(0f, 105f), new Vector2(500f, 52f), TextAnchor.MiddleCenter);
-            _loginStatus = CreateText(card, "Use your Keycloak account to access training.", 16, FontStyle.Normal, MutedColor, new Vector2(0f, 45f), new Vector2(520f, 72f), TextAnchor.MiddleCenter);
-            _signInButton = CreateButton(card, "Sign in with Keycloak", new Vector2(0f, -45f), new Vector2(380f, 54f), AccentColor, SignInWithKeycloak);
-            _registerButton = CreateButton(card, "Create account", new Vector2(0f, -115f), new Vector2(380f, 50f), new Color(.18f, .23f, .29f), RegisterWithKeycloak);
-            CreateButton(card, "Exit", new Vector2(0f, -182f), new Vector2(220f, 42f), new Color(.18f, .23f, .29f), ExitApplication);
-            return group;
-        }
-
-        private CanvasGroup BuildHomePage(Transform parent)
-        {
-            var page = CreateRect("Home Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var group = page.gameObject.AddComponent<CanvasGroup>();
-            CreateText(page, "ESPORTS TRAINING ANALYSIS", 34, FontStyle.Bold, Color.white, new Vector2(0f, 250f), new Vector2(1000f, 70f), TextAnchor.MiddleCenter);
-            CreateText(page, "Training client", 19, FontStyle.Normal, MutedColor, new Vector2(0f, 205f), new Vector2(700f, 36f), TextAnchor.MiddleCenter);
-
-            var card = CreateRect("Home Card", page, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(620f, 450f), Vector2.zero);
-            SetImage(card.gameObject, PanelColor);
-            CreateText(card, "Service status", 18, FontStyle.Bold, Color.white, new Vector2(0f, 155f), new Vector2(500f, 34f), TextAnchor.MiddleCenter);
-            _serviceStatus = CreateText(card, "Waiting for API...", 16, FontStyle.Normal, MutedColor, new Vector2(0f, 113f), new Vector2(520f, 42f), TextAnchor.MiddleCenter);
-            _configurationSummary = CreateText(card, "Training configurations have not been loaded.", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 66f), new Vector2(520f, 44f), TextAnchor.MiddleCenter);
-            CreateButton(card, "View training configurations", new Vector2(0f, 0f), new Vector2(390f, 54f), AccentColor, OpenConfigurations);
-            CreateButton(card, "Settings", new Vector2(0f, -72f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), OpenSettings);
-            CreateButton(card, "Refresh service status", new Vector2(0f, -138f), new Vector2(390f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshServiceAndConfigurations);
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            _eyeCareRestPreviewButton = CreateButton(card, "开发者测试：立刻进入护眼休息（5:00）", new Vector2(-100f, -198f), new Vector2(360f, 42f), new Color(.48f, .35f, .18f), StartDeveloperEyeCareRestPreview);
-            CreateButton(card, "Exit", new Vector2(205f, -198f), new Vector2(160f, 42f), new Color(0.18f, 0.23f, 0.29f, 1f), ExitApplication);
-#else
-            CreateButton(card, "Exit", new Vector2(0f, -198f), new Vector2(220f, 42f), new Color(0.18f, 0.23f, 0.29f, 1f), ExitApplication);
-#endif
-            CreateText(page, "The client communicates with the service over HTTPS. It never connects to PostgreSQL directly.", 13, FontStyle.Normal, MutedColor, new Vector2(0f, -320f), new Vector2(1000f, 34f), TextAnchor.MiddleCenter);
-            return group;
-        }
-
-        private CanvasGroup BuildConfigurationPage(Transform parent)
-        {
-            var page = CreateRect("Configuration Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            var group = page.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Configuration Card", page, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 760f), Vector2.zero);
-            SetImage(card.gameObject, PanelColor);
-            CreateButton(card, "Back", new Vector2(-410f, 335f), new Vector2(150f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), GoHome);
-            CreateText(card, "Training configurations", 28, FontStyle.Bold, Color.white, new Vector2(0f, 335f), new Vector2(620f, 60f), TextAnchor.MiddleCenter);
-            _configurationList = CreateText(card, "Loading configurations...", 17, FontStyle.Normal, MutedColor, new Vector2(0f, 275f), new Vector2(880f, 55f), TextAnchor.UpperCenter);
-            _configurationList.horizontalOverflow = HorizontalWrapMode.Wrap;
-            _configurationList.verticalOverflow = VerticalWrapMode.Truncate;
-            BuildTrainingSetupControls(card);
-            CreateButton(card, "Refresh", new Vector2(180f, -340f), new Vector2(220f, 48f), new Color(0.18f, 0.23f, 0.29f, 1f), RefreshConfigurations);
-            return group;
-        }
-
         private CanvasGroup BuildSettingsPage(Transform parent)
         {
-            var overlay = CreateRect("Settings Page", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-            SetImage(overlay.gameObject, BackgroundColor);
-            var group = overlay.gameObject.AddComponent<CanvasGroup>();
-            var card = CreateRect("Settings Card", overlay, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(1000f, 820f), Vector2.zero);
-            SetImage(card.gameObject, PanelColor);
-            CreateText(card, "Client settings", 27, FontStyle.Bold, Color.white, new Vector2(0f, 365f), new Vector2(800f, 54f), TextAnchor.MiddleCenter);
-            CreateText(card, "Display, training input and service settings", 15, FontStyle.Normal, MutedColor, new Vector2(0f, 325f), new Vector2(800f, 30f), TextAnchor.MiddleCenter);
+            var group = FullPanel(parent, "Settings Page", true); var page = group.transform;
+            BuildPageHeader(page, "设置");
+            LeftText(page, "设置", -440, 296, 500, 58, 32);
+            var card = CreateRect("Settings Card", page, Vector2.one * .5f, Vector2.one * .5f, new Vector2(1200, 650), new Vector2(0, -40));
             BuildSettingsEntries(card);
-            _settingsError = CreateText(card, "", 13, FontStyle.Normal, new Color(1f, 0.48f, 0.39f, 1f), new Vector2(0f, -330f), new Vector2(850f, 36f), TextAnchor.MiddleCenter);
-            CreateButton(card, "Save", new Vector2(-145f, -375f), new Vector2(230f, 50f), AccentColor, SaveSettings);
-            CreateButton(card, "Back", new Vector2(145f, -375f), new Vector2(230f, 50f), new Color(0.18f, 0.23f, 0.29f, 1f), CloseSettings);
+            _settingsError = LeftText(page, "", 0, -335, 1300, 50, 16, WarningColor);
+            CreateButton(page, "保存", new Vector2(-180, -395), new Vector2(300, 52), AccentColor, SaveSettings);
+            CreateButton(page, "返回", new Vector2(180, -395), new Vector2(300, 52), PanelColor, CloseSettings);
             return group;
         }
 
@@ -229,10 +171,10 @@ namespace EsportsTraining.Client.Core
         private void RefreshReadiness()
         {
             if (_readinessRequest != null) StopCoroutine(_readinessRequest);
-            _serviceStatus.text = "Checking API and database readiness...";
+            _serviceStatus.text = "正在检查 API 和数据库是否就绪……";
             _readinessRequest = StartCoroutine(_api.CheckReadiness(
-                () => { _serviceStatus.text = "API and database are ready."; _readinessRequest = null; },
-                error => { _serviceStatus.text = "Service is unavailable (" + error.StatusCode + "): " + error.Message; _readinessRequest = null; }));
+                () => { _serviceStatus.text = "API 和数据库已就绪。"; _readinessRequest = null; },
+                error => { _serviceStatus.text = "服务不可用（" + error.StatusCode + "）：" + error.Message; _readinessRequest = null; }));
         }
 
         private bool IsAuthenticated()
@@ -245,8 +187,8 @@ namespace EsportsTraining.Client.Core
             if (!IsAuthenticated()) return;
             if (_api == null || _loginRequest != null) return;
             if (_configurationRequest != null) StopCoroutine(_configurationRequest);
-            _configurationList.text = "Loading configurations...";
-            _configurationSummary.text = "Loading published training configurations...";
+            _configurationList.text = "正在加载配置……";
+            _configurationSummary.text = "正在加载已发布的训练配置……";
             _configurationRequest = StartCoroutine(_api.GetTrainingConfigurations(
                 configurations =>
                 {
@@ -254,8 +196,8 @@ namespace EsportsTraining.Client.Core
                     InstallConfigurations(configurations);
                     if (configurations == null || configurations.Length == 0)
                     {
-                        _configurationList.text = "No standard configurations are published yet.\n\nThis is expected until training parameters are finalized.";
-                        _configurationSummary.text = "No standard configurations have been published.";
+                        _configurationList.text = "尚未发布标准训练配置。\n\n训练参数确定后，此处将显示可用配置。";
+                        _configurationSummary.text = "尚未发布标准训练配置。";
                         return;
                     }
 
@@ -264,16 +206,16 @@ namespace EsportsTraining.Client.Core
                     {
                         lines.Add(item.ExerciseType + "  |  " + item.EndConditionType + " " + item.EndConditionValue + "  |  " + item.Version);
                     }
-                    _configurationList.text = "Select a published preset below, or customize it for local-only results.";
-                    _configurationSummary.text = configurations.Length + " published configuration(s) available.";
+                    _configurationList.text = "请选择下方已发布的预设，或自定义参数（成绩仅记为本地成绩）。";
+                    _configurationSummary.text = configurations.Length + " 个已发布配置可用。";
                 },
                 error =>
                 {
                     _configurationRequest = null;
                     _configurationList.text = error.StatusCode == 401
-                        ? "Create an account or sign in with Keycloak. For development, you can also set ESPORTS_TRAINING_ACCESS_TOKEN before starting Unity.\n\n" + error.Message
-                        : "Could not load configurations.\n" + error.Message;
-                    _configurationSummary.text = "Configuration request failed (" + error.StatusCode + ").";
+                        ? "请创建账号或使用 Keycloak 登录。开发时也可以在启动 Unity 前设置 ESPORTS_TRAINING_ACCESS_TOKEN。\n\n" + error.Message
+                        : "无法加载训练配置。\n" + error.Message;
+                    _configurationSummary.text = "配置请求失败（" + error.StatusCode + "）。";
                 }));
         }
 
@@ -298,8 +240,8 @@ namespace EsportsTraining.Client.Core
             _signInButton.interactable = false;
             _registerButton.interactable = false;
             _loginStatus.text = register
-                ? "Create your account in the browser. Registration will sign you in and return you to the client."
-                : "A browser window will open for Keycloak login. Complete login there and return to the client.";
+                ? "请在浏览器中创建账号。注册成功后将自动登录并返回客户端。"
+                : "将在浏览器中完成登录。请完成后返回客户端。";
 
             var authority = Environment.GetEnvironmentVariable("ESPORTS_TRAINING_OIDC_AUTHORITY");
             if (string.IsNullOrWhiteSpace(authority)) authority = "https://localhost:8443/realms/esports";
@@ -331,7 +273,7 @@ namespace EsportsTraining.Client.Core
             Action<string> onFailure = error =>
             {
                 CompleteAuthentication();
-                _loginStatus.text = (register ? "Account registration failed. " : "Keycloak login failed. ") + error;
+                _loginStatus.text = (register ? "账号注册失败。" : "Keycloak 登录失败。") + error;
             };
             _loginRequest = StartCoroutine(register
                 ? login.Register(onSuccess, onFailure)
@@ -434,41 +376,12 @@ namespace EsportsTraining.Client.Core
         private void AnimateControls(CanvasGroup page, bool entering)
         {
             CancelControlMotions(page);
-            var motions = new List<MotionHandle>();
-            _controlMotions[page] = motions;
-            var controls = page.GetComponentsInChildren<Selectable>(true);
-            for (var index = 0; index < controls.Length; index++)
+            // Page-level transitions provide feedback; individual controls remain still.
+            foreach (var control in page.GetComponentsInChildren<Selectable>(true))
             {
-                var control = controls[index];
                 var group = control.GetComponent<CanvasGroup>();
-                if (group == null) group = control.gameObject.AddComponent<CanvasGroup>();
-
-                if (entering)
-                {
-                    group.alpha = 0f;
-                    group.interactable = false;
-                    group.blocksRaycasts = false;
-                }
-                else
-                {
-                    group.interactable = false;
-                    group.blocksRaycasts = false;
-                }
-
-                var targetAlpha = entering ? 1f : 0f;
-                var delay = entering ? Mathf.Min(index * 0.025f, 0.06f) : 0f;
-                var motion = LMotion.Create(group.alpha, targetAlpha, 0.18f)
-                    .WithDelay(delay)
-                    .WithEase(Ease.OutCubic)
-                    .WithOnComplete(() =>
-                    {
-                        group.alpha = targetAlpha;
-                        group.interactable = entering;
-                        group.blocksRaycasts = entering;
-                    })
-                    .Bind(value => group.alpha = value)
-                    .AddTo(control);
-                motions.Add(motion);
+                if (group == null) continue;
+                group.alpha = 1f; group.interactable = entering; group.blocksRaycasts = entering;
             }
         }
 
@@ -486,7 +399,7 @@ namespace EsportsTraining.Client.Core
             _savingSettings = false;
         }
 
-                private static void SetGroupVisible(CanvasGroup group, bool visible)
+        private static void SetGroupVisible(CanvasGroup group, bool visible)
         {
             group.alpha = visible ? 1f : 0f;
             group.interactable = visible;
@@ -510,7 +423,12 @@ namespace EsportsTraining.Client.Core
         {
             var rect = CreateRect("Text", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), size, position);
             var text = rect.gameObject.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_uiFont == null)
+            {
+                _uiFont = Resources.Load<Font>("Fonts/SourceHanSansSC-Regular");
+                if (_uiFont == null) _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            text.font = _uiFont;
             text.text = value;
             text.fontSize = fontSize;
             text.supportRichText = false;
@@ -526,12 +444,12 @@ namespace EsportsTraining.Client.Core
         private static Button CreateButton(Transform parent, string label, Vector2 position, Vector2 size, Color color, UnityEngine.Events.UnityAction action)
         {
             var rect = CreateRect(label + " Button", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), size, position);
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
+            var image = rect.gameObject.AddComponent<RoundedImage>();
+            image.color = color; image.CornerRadius = 8f;
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(action);
-            CreateText(rect, label, 17, FontStyle.Bold, Color.white, Vector2.zero, size - new Vector2(20f, 8f), TextAnchor.MiddleCenter);
+            CreateText(rect, label, 18, FontStyle.Normal, color == AccentColor ? BackgroundColor : TextColor, Vector2.zero, size - new Vector2(20f, 8f), TextAnchor.MiddleCenter);
             var colors = button.colors;
             colors.highlightedColor = new Color(Mathf.Min(1f, color.r + 0.12f), Mathf.Min(1f, color.g + 0.12f), Mathf.Min(1f, color.b + 0.12f), 1f);
             colors.pressedColor = new Color(color.r * 0.8f, color.g * 0.8f, color.b * 0.8f, 1f);
@@ -542,12 +460,12 @@ namespace EsportsTraining.Client.Core
         private static InputField CreateInputField(Transform parent, Vector2 position, Vector2 size)
         {
             var rect = CreateRect("API URL Input", parent, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), size, position);
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = new Color(0.06f, 0.08f, 0.11f, 1f);
+            var image = rect.gameObject.AddComponent<RoundedImage>();
+            image.color = PanelColor; image.CornerRadius = 8f;
             var field = rect.gameObject.AddComponent<InputField>();
             field.targetGraphic = image;
             field.lineType = InputField.LineType.SingleLine;
-            var text = CreateText(rect, "Input Text", 16, FontStyle.Normal, Color.white, Vector2.zero, size - new Vector2(28f, 8f), TextAnchor.MiddleLeft);
+            var text = CreateText(rect, "Input Text", 18, FontStyle.Normal, TextColor, Vector2.zero, size - new Vector2(28f, 8f), TextAnchor.MiddleLeft);
             var placeholder = CreateText(rect, "Placeholder", 16, FontStyle.Italic, MutedColor, Vector2.zero, size - new Vector2(28f, 8f), TextAnchor.MiddleLeft);
             placeholder.text = "https://localhost:5080";
             field.textComponent = text;

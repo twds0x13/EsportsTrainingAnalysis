@@ -10,9 +10,9 @@ namespace EsportsTraining.Client.Core
     {
         private Dropdown _fullscreenDropdown, _resolutionDropdown, _frameRateDropdown;
         private Slider _sensitivitySlider;
+        private Text _sensitivityValue;
         private float _sensitivityDraft;
         private readonly List<ResolutionChoice> _resolutionChoices = new List<ResolutionChoice>();
-        private Image _letterboxTop, _letterboxBottom, _letterboxLeft, _letterboxRight;
 
         private struct ResolutionChoice
         {
@@ -23,15 +23,15 @@ namespace EsportsTraining.Client.Core
 
         private void BuildSettingsEntries(RectTransform card)
         {
-            _fullscreenDropdown = AddSelectionSetting(card, "Fullscreen mode", 205f);
-            _resolutionDropdown = AddSelectionSetting(card, "Resolution", 130f);
-            _frameRateDropdown = AddSelectionSetting(card, "Frame rate", 55f);
-            _sensitivitySlider = AddSliderSetting(card, "Mouse sensitivity", -20f, .01f, 1f, .01f, value => _sensitivityDraft = value);
-            AddKeyBindingSetting(card, "Exit / pause key", -95f);
-            AddApiUrlSetting(card, -170f);
-            var eyeCareRow = CreateSettingRow(card, "Eye-care break interval", -245f);
-            _eyeCareIntervalDropdown = Choice(eyeCareRow, "Eye-care interval", new Vector2(220f, 0f), new Vector2(430f, 42f));
-            _eyeCareIntervalDropdown.AddOptions(new List<string> { "15 minutes", "20 minutes", "25 minutes", "30 minutes", "35 minutes", "40 minutes", "45 minutes", "50 minutes", "55 minutes", "60 minutes" });
+            _fullscreenDropdown = AddSelectionSetting(card, "全屏模式", 250f);
+            _resolutionDropdown = AddSelectionSetting(card, "分辨率", 160f);
+            _frameRateDropdown = AddSelectionSetting(card, "帧率", 70f);
+            _sensitivitySlider = AddSliderSetting(card, "鼠标灵敏度", -20f, .01f, 1f, .01f, value => { _sensitivityDraft = value; UpdateSensitivityLabel(value); });
+            AddKeyBindingSetting(card, "退出 / 暂停按键", -110f);
+            AddApiUrlSetting(card, -200f);
+            var eyeCareRow = CreateSettingRow(card, "护眼休息间隔", -290f);
+            _eyeCareIntervalDropdown = Choice(eyeCareRow, "护眼间隔", new Vector2(180f, 0f), new Vector2(620f, 46f));
+            _eyeCareIntervalDropdown.AddOptions(new List<string> { "15 分钟", "20 分钟", "25 分钟", "30 分钟", "35 分钟", "40 分钟", "45 分钟", "50 分钟", "55 分钟", "60 分钟" });
             _eyeCareIntervalDropdown.SetValueWithoutNotify(3);
             BuildFullscreenOptions();
             BuildResolutionOptions();
@@ -40,16 +40,17 @@ namespace EsportsTraining.Client.Core
 
         private RectTransform CreateSettingRow(Transform parent, string label, float y)
         {
-            var row = CreateRect(label + " Setting", parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(880f, 60f), new Vector2(0f, y));
-            SetImage(row.gameObject, new Color(.08f, .11f, .15f, 1f));
-            CreateText(row, label, 16, FontStyle.Bold, Color.white, new Vector2(-255f, 0f), new Vector2(300f, 42f), TextAnchor.MiddleLeft);
+            var row = CreateRect(label + " Setting", parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(1200f, 74f), new Vector2(0f, y));
+            var rowImage = row.gameObject.AddComponent<RoundedImage>(); rowImage.color = PanelColor; rowImage.CornerRadius = 10f;
+            // Keep the label inside the row with a deliberate left inset.
+            CreateText(row, label, 18, FontStyle.Normal, TextColor, new Vector2(-375f, 0f), new Vector2(390f, 44f), TextAnchor.MiddleLeft);
             return row;
         }
 
         private Dropdown AddSelectionSetting(Transform parent, string label, float y)
         {
             var row = CreateSettingRow(parent, label, y);
-            var dropdown = Choice(row, label + " Selection", new Vector2(220f, 0f), new Vector2(430f, 42f));
+            var dropdown = Choice(row, label + " Selection", new Vector2(180f, 0f), new Vector2(620f, 46f));
             dropdown.gameObject.name = label + " Selection";
             return dropdown;
         }
@@ -58,7 +59,7 @@ namespace EsportsTraining.Client.Core
         {
             var row = CreateSettingRow(parent, label, y);
             var rect = CreateRect(label + " Tickbox", row, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(36f, 36f), new Vector2(370f, 0f));
-            var image = rect.gameObject.AddComponent<Image>(); image.color = new Color(.18f, .24f, .31f);
+            var image = rect.gameObject.AddComponent<RoundedImage>(); image.color = StageColor; image.CornerRadius = 6f;
             var toggle = rect.gameObject.AddComponent<Toggle>(); toggle.targetGraphic = image;
             var mark = CreateText(rect, "✓", 22, FontStyle.Bold, AccentColor, Vector2.zero, new Vector2(32f, 32f), TextAnchor.MiddleCenter);
             toggle.graphic = mark; toggle.isOn = initial;
@@ -69,22 +70,26 @@ namespace EsportsTraining.Client.Core
         private Slider AddSliderSetting(Transform parent, string label, float y, float min, float max, float initial, Action<float> changed)
         {
             var row = CreateSettingRow(parent, label, y);
-            var rect = CreateRect(label + " Slider", row, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(430f, 28f), new Vector2(220f, 0f));
-            var background = rect.gameObject.AddComponent<Image>(); background.color = new Color(.16f, .22f, .29f);
+            var rect = CreateRect(label + " Slider", row, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(440f, 12f), new Vector2(140f, 0f));
+            var background = rect.gameObject.AddComponent<RoundedImage>(); background.color = StageColor; background.CornerRadius = 14f;
             var slider = rect.gameObject.AddComponent<Slider>(); slider.targetGraphic = background; slider.minValue = min; slider.maxValue = max; slider.value = initial;
             var fill = CreateRect("Fill", rect, new Vector2(0f, .2f), new Vector2(.5f, .8f), Vector2.zero, Vector2.zero);
-            fill.gameObject.AddComponent<Image>().color = AccentColor; slider.fillRect = fill;
-            var handle = CreateRect("Handle", rect, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(24f, 36f), Vector2.zero);
-            handle.gameObject.AddComponent<Image>().color = Color.white; slider.handleRect = handle;
+            var fillImage = fill.gameObject.AddComponent<RoundedImage>(); fillImage.color = AccentColor; fillImage.CornerRadius = 14f; slider.fillRect = fill;
+            var handle = CreateRect("Handle", rect, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(28f, 28f), Vector2.zero);
+            var handleImage = handle.gameObject.AddComponent<RoundedImage>(); handleImage.color = Color.white; handleImage.CornerRadius = 14f; slider.handleRect = handle;
             slider.onValueChanged.AddListener(value => changed?.Invoke(value));
             slider.gameObject.name = label + " Slider";
+            _sensitivityValue = CreateText(row, "", 16, FontStyle.Normal, TextColor, new Vector2(500f, 8f), new Vector2(100f, 38f), TextAnchor.MiddleRight);
+            CreateText(row, "低", 16, FontStyle.Normal, MutedColor, new Vector2(-40f, -24f), new Vector2(80f, 25f), TextAnchor.MiddleLeft);
+            CreateText(row, "高", 16, FontStyle.Normal, MutedColor, new Vector2(320f, -24f), new Vector2(80f, 25f), TextAnchor.MiddleRight);
+            UpdateSensitivityLabel(initial);
             return slider;
         }
 
         private Button AddKeyBindingSetting(Transform parent, string label, float y)
         {
             var row = CreateSettingRow(parent, label, y);
-            var button = CreateButton(row, "", new Vector2(220f, 0f), new Vector2(430f, 42f), AccentColor, () => _capturingKey = true);
+            var button = CreateButton(row, "", new Vector2(180f, 0f), new Vector2(620f, 46f), AccentColor, () => _capturingKey = true);
             button.gameObject.name = label + " Key Binding";
             _exitKeyText = CreateText(button.transform, "", 16, FontStyle.Bold, Color.white, Vector2.zero, new Vector2(410f, 34f), TextAnchor.MiddleCenter);
             return button;
@@ -92,21 +97,21 @@ namespace EsportsTraining.Client.Core
 
         private void AddApiUrlSetting(Transform parent, float y)
         {
-            var row = CreateSettingRow(parent, "API base URL", y);
-            _apiUrlInput = CreateInputField(row, new Vector2(220f, 0f), new Vector2(430f, 42f));
+            var row = CreateSettingRow(parent, "API 基础地址", y);
+            _apiUrlInput = CreateInputField(row, new Vector2(180f, 0f), new Vector2(620f, 46f));
             _apiUrlInput.gameObject.name = "API URL Input";
         }
 
         private void BuildFullscreenOptions()
         {
             _fullscreenDropdown.ClearOptions();
-            _fullscreenDropdown.AddOptions(new List<string> { "Borderless fullscreen", "Windowed" });
+            _fullscreenDropdown.AddOptions(new List<string> { "无边框全屏", "窗口模式" });
         }
 
         private void BuildResolutionOptions()
         {
             _resolutionChoices.Clear();
-            _resolutionChoices.Add(new ResolutionChoice { Width = 0, Height = 0, Label = "Current display (native)" });
+            _resolutionChoices.Add(new ResolutionChoice { Width = 0, Height = 0, Label = "当前显示器（原生分辨率）" });
             var seen = new HashSet<string>();
             foreach (var resolution in Screen.resolutions)
             {
@@ -127,7 +132,7 @@ namespace EsportsTraining.Client.Core
         private void BuildFrameRateOptions()
         {
             _frameRateDropdown.ClearOptions();
-            _frameRateDropdown.AddOptions(new List<string> { "Unlimited", "30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS" });
+            _frameRateDropdown.AddOptions(new List<string> { "不限制", "30 FPS", "60 FPS", "120 FPS", "144 FPS", "240 FPS" });
         }
 
         private void SelectSettingsValues()
@@ -137,7 +142,14 @@ namespace EsportsTraining.Client.Core
             _frameRateDropdown.SetValueWithoutNotify(FrameRateIndex(_settings.FrameRate));
             _sensitivitySlider.SetValueWithoutNotify(_settings.MouseSensitivity);
             _sensitivityDraft = _settings.MouseSensitivity;
-            _exitKeyText.text = "Press a key to bind (current: " + _settings.ExitKey + ")";
+            UpdateSensitivityLabel(_settings.MouseSensitivity);
+            _exitKeyText.text = "请按下要绑定的按键（当前：" + _settings.ExitKey + ")";
+        }
+
+
+        private void UpdateSensitivityLabel(float value)
+        {
+            if (_sensitivityValue != null) _sensitivityValue.text = value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private int FindResolutionIndex(int width, int height)
@@ -160,37 +172,6 @@ namespace EsportsTraining.Client.Core
         private int SelectedFrameRate()
         {
             switch (_frameRateDropdown.value) { case 1: return 30; case 2: return 60; case 3: return 120; case 4: return 144; case 5: return 240; default: return -1; }
-        }
-
-        private void BuildLetterboxBars(Transform parent)
-        {
-            _letterboxTop = CreateLetterboxBar("Letterbox Top", parent);
-            _letterboxBottom = CreateLetterboxBar("Letterbox Bottom", parent);
-            _letterboxLeft = CreateLetterboxBar("Letterbox Left", parent);
-            _letterboxRight = CreateLetterboxBar("Letterbox Right", parent);
-            _letterboxTop.transform.SetAsLastSibling(); _letterboxBottom.transform.SetAsLastSibling();
-            _letterboxLeft.transform.SetAsLastSibling(); _letterboxRight.transform.SetAsLastSibling();
-        }
-
-        private static Image CreateLetterboxBar(string name, Transform parent)
-        {
-            var rect = CreateRect(name, parent, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
-            var image = rect.gameObject.AddComponent<Image>(); image.color = Color.black; image.raycastTarget = false;
-            return image;
-        }
-
-        private void UpdateLetterboxBars()
-        {
-            if (_letterboxTop == null || Screen.width <= 0 || Screen.height <= 0) return;
-            var targetWidth = _settings != null && _settings.ResolutionWidth > 0 ? _settings.ResolutionWidth : Screen.width;
-            var targetHeight = _settings != null && _settings.ResolutionHeight > 0 ? _settings.ResolutionHeight : Screen.height;
-            var viewport = GetLetterboxViewport();
-            var left = viewport.xMin; var right = 1f - viewport.xMax;
-            var bottom = viewport.yMin; var top = 1f - viewport.yMax;
-            SetBar(_letterboxTop.rectTransform, 0f, 1f - top, 1f, 1f);
-            SetBar(_letterboxBottom.rectTransform, 0f, 0f, 1f, bottom);
-            SetBar(_letterboxLeft.rectTransform, 0f, bottom, left, 1f - top);
-            SetBar(_letterboxRight.rectTransform, 1f - right, bottom, 1f, 1f - top);
         }
 
         private Rect GetLetterboxViewport()
@@ -228,7 +209,6 @@ namespace EsportsTraining.Client.Core
                 Screen.fullScreenMode = mode;
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = _settings.FrameRate;
-            UpdateLetterboxBars();
         }
 
     }

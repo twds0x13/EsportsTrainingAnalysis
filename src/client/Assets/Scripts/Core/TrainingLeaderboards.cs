@@ -45,24 +45,24 @@ namespace EsportsTraining.Client.Core
                 }
             }
             _boardConfigDropdown.ClearOptions();
-            var labels = _boardConfigurations.Select(c => c.ExerciseType + " | " + c.Version + " | " + c.EndConditionValue + " " + c.EndConditionType +
+            var labels = _boardConfigurations.Select(c => DisplayExerciseType(c.ExerciseType) + " | " + c.Version + " | " + c.EndConditionValue + " " + DisplayEndConditionType(c.EndConditionType) +
              (c.Version == "custom" ? " | " + CustomConfigurationLabel(c) : "")).ToList();
-            if (labels.Count == 0) labels.Add("No presets"); _boardConfigDropdown.AddOptions(labels); _boardConfigDropdown.SetValueWithoutNotify(0);
+            if (labels.Count == 0) labels.Add("暂无预设"); _boardConfigDropdown.AddOptions(labels); _boardConfigDropdown.SetValueWithoutNotify(0);
             PopulateMetrics();
         }
         private static string CustomConfigurationLabel(TrainingConfigurationResponse config)
         {
             var diameter = config.Snapshot["targetDiameterMeters"] ?? (config.Snapshot["targetRadiusMeters"] == null ? null : JToken.FromObject((float)config.Snapshot["targetRadiusMeters"] * 2f));
-            return "size " + diameter + "m, distance " + config.Snapshot["distanceMeters"] + "m";
+            return "尺寸 " + diameter + " 米，距离 " + config.Snapshot["distanceMeters"] + " 米";
         }
-        private void PopulateMetrics() { _metricDropdown.ClearOptions(); _metricDropdown.AddOptions(new List<string>(BoardMetrics)); _metricDropdown.SetValueWithoutNotify(0); }
-        private void ClearBoard() { _viewEpoch++; _boardCursor = null; _boardLocalOffset = 0; if (_boardRows != null) ClearRows(_boardRows); if (_boardStatus != null) _boardStatus.text = "Select filters and Show rankings."; }
+        private void PopulateMetrics() { _metricDropdown.ClearOptions(); _metricDropdown.AddOptions(BoardMetrics.Select(DisplayMetricName).ToList()); _metricDropdown.SetValueWithoutNotify(0); }
+        private void ClearBoard() { _viewEpoch++; _boardCursor = null; _boardLocalOffset = 0; if (_boardRows != null) ClearRows(_boardRows); if (_boardStatus != null) _boardStatus.text = "请选择筛选条件并点击“查看排名”。"; }
         private void LoadLeaderboard(bool next) { if (!_uploadBusy) StartCoroutine(LoadLeaderboardCore(next)); }
         private IEnumerator LoadLeaderboardCore(bool next)
         {
-            var epoch = ++_viewEpoch; _boardStatus.text = "Loading rankings..."; bool account = false; yield return EnsureAccount(ok => account = ok); if (epoch != _viewEpoch) yield break;
+            var epoch = ++_viewEpoch; _boardStatus.text = "正在加载排名……"; bool account = false; yield return EnsureAccount(ok => account = ok); if (epoch != _viewEpoch) yield break;
             ClearRows(_boardRows);
-            if (!account || _boardConfigurations.Count == 0) { _boardStatus.text = "Sign in and load published presets first."; yield break; }
+            if (!account || _boardConfigurations.Count == 0) { _boardStatus.text = "请先登录并加载已发布的预设。"; yield break; }
             var config = _boardConfigurations[_boardConfigDropdown.value]; var metric = BoardMetrics[_metricDropdown.value];
             if (!next) { _boardCursor = null; _boardLocalOffset = 0; }
             var ascending = metric == "ActiveDurationMs" || metric == "AverageClickIntervalMs" || metric == "AverageReactionTimeMs" || metric == "FastestReactionTimeMs";
@@ -74,7 +74,7 @@ namespace EsportsTraining.Client.Core
                 for (var i = 0; i < page.Items.Count; i++)
                 { var r = page.Items[i]; Row(_boardRows, i, "#" + r.Rank + "   " + r.Nickname + " | " + ScoreText(metric, r.Score) + "\n" + r.ResultSubmittedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")); }
                 _boardCursor = page.NextCursor; _boardNext.interactable = !string.IsNullOrEmpty(_boardCursor);
-                _boardStatus.text = metric + " — " + (ascending ? "lower" : "higher") + " is better. " + (page.Items.Count == 0 ? "No eligible results yet." : "Valid online standard runs only. Ties share rank.");
+                _boardStatus.text = DisplayMetricName(metric) + " — " + (ascending ? "越低" : "越高") + " 越好。" + (page.Items.Count == 0 ? "暂无符合条件的成绩。" : "仅显示有效的在线标准训练成绩。并列成绩排名相同。");
             }
             else
             {
@@ -86,10 +86,18 @@ namespace EsportsTraining.Client.Core
                 for (var i = _boardLocalOffset; i < Math.Min(records.Count, _boardLocalOffset + 10); i++)
                 {
                     var r = records[i]; var score = Score(r, metric); var rank = 1 + records.Count(other => ascending ? Score(other, metric) < score : Score(other, metric) > score);
-                    Row(_boardRows, i - _boardLocalOffset, "#" + rank + " This account | " + ScoreText(metric, score) + "\n" + r.Submission.EndedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + " | " + r.SyncStatus);
+                    Row(_boardRows, i - _boardLocalOffset, "#" + rank + " 当前账号 | " + ScoreText(metric, score) + "\n" + r.Submission.EndedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") + " | " + DisplaySyncStatus(r.SyncStatus));
                 }
                 _boardNext.interactable = records.Count > _boardLocalOffset + 10;
-                _boardStatus.text = metric + " — " + (ascending ? "lower" : "higher") + " is better. Device/account only; same preset. " + (records.Count == 0 ? "No valid results yet." : "");
+                _boardStatus.text = DisplayMetricName(metric) + " — " + (ascending ? "越低" : "越高") + " 越好。仅限本设备 / 当前账号，且为相同预设。" + (records.Count == 0 ? "暂无有效成绩。" : "");
+            }
+        }
+        private static string DisplayMetricName(string value)
+        {
+            switch (value) {
+                case "ActiveDurationMs": return "有效训练时长"; case "TargetCount": return "目标数量"; case "ValidClickRate": return "有效点击率";
+                case "AllClicksPerMinute": return "总点击频率"; case "ValidClicksPerMinute": return "有效点击频率"; case "AverageClickIntervalMs": return "平均点击间隔";
+                case "CrosshairCoverageRate": return "准星覆盖率"; case "AverageReactionTimeMs": return "平均反应时间"; case "FastestReactionTimeMs": return "最快反应时间"; default: return value;
             }
         }
         private static decimal Score(LocalSessionRecord r, string metric)
@@ -115,7 +123,7 @@ namespace EsportsTraining.Client.Core
             return key == null || (record.Submission.ExerciseMetrics != null && record.Submission.ExerciseMetrics.ContainsKey(key));
         }
         private static string ScoreText(string metric, decimal score)
-        { return metric == "ValidClickRate" || metric == "CrosshairCoverageRate" ? score.ToString("P2") : score.ToString("0.00") + (metric.EndsWith("Ms", StringComparison.Ordinal) ? " ms" : metric.EndsWith("Minute", StringComparison.Ordinal) ? " /min" : " hits"); }
+        { return metric == "ValidClickRate" || metric == "CrosshairCoverageRate" ? score.ToString("P2") : score.ToString("0.00") + (metric.EndsWith("Ms", StringComparison.Ordinal) ? " 毫秒" : metric.EndsWith("Minute", StringComparison.Ordinal) ? " 次/分钟" : " 次命中"); }
         private void OpenProfile()
         {
             if (!IsAuthenticated()) return;
@@ -126,15 +134,15 @@ namespace EsportsTraining.Client.Core
         { if (changeEpoch) _viewEpoch++; SetGroupVisible(_profileGroup, show); if (show) _profileGroup.transform.SetAsLastSibling(); }
         private IEnumerator LoadProfile()
         {
-            var epoch = _viewEpoch; _profileStatus.text = "Loading verified account..."; bool account = false; yield return EnsureAccount(ok => account = ok);
-            if (epoch != _viewEpoch) yield break; if (!account) { _profileStatus.text = "Sign in from the training page first."; yield break; }
-            yield return _api.GetAccount(r => { if (epoch == _viewEpoch) { _nicknameInput.text = r.Nickname; _profileStatus.text = "Public nickname (duplicates allowed). 30-second update cooldown.\nTokens remain in memory; passwords stay in Keycloak."; } }, e => _profileStatus.text = Describe(e));
+            var epoch = _viewEpoch; _profileStatus.text = "正在加载已验证账号……"; bool account = false; yield return EnsureAccount(ok => account = ok);
+            if (epoch != _viewEpoch) yield break; if (!account) { _profileStatus.text = "请先在训练页面登录。"; yield break; }
+            yield return _api.GetAccount(r => { if (epoch == _viewEpoch) { _nicknameInput.text = r.Nickname; _profileStatus.text = "公开昵称（允许重复），修改后需等待 30 秒才能再次修改。\n访问令牌仅保存在内存中；密码由 Keycloak 管理。"; } }, e => _profileStatus.text = Describe(e));
         }
         private void SaveNickname() { StartCoroutine(SaveNicknameCore()); }
         private IEnumerator SaveNicknameCore()
         {
-            bool account = false; yield return EnsureAccount(ok => account = ok); if (!account) { _profileStatus.text = "Sign in first."; yield break; }
-            yield return _api.SetNickname(_nicknameInput.text, r => _profileStatus.text = "Nickname saved: " + r.Nickname, e => _profileStatus.text = Describe(e));
+            bool account = false; yield return EnsureAccount(ok => account = ok); if (!account) { _profileStatus.text = "请先登录。"; yield break; }
+            yield return _api.SetNickname(_nicknameInput.text, r => _profileStatus.text = "昵称已保存：" + r.Nickname, e => _profileStatus.text = Describe(e));
         }
         private void SignOut()
         {
@@ -145,7 +153,7 @@ namespace EsportsTraining.Client.Core
             SetGroupVisible(_configGroup, false);
             SetGroupVisible(_homeGroup, false);
             SetGroupVisible(_loginGroup, true);
-            _loginStatus.text = "You have been signed out. Sign in with Keycloak to continue.";
+            _loginStatus.text = "你已退出登录。请使用 Keycloak 登录以继续。";
         }
     }
 }

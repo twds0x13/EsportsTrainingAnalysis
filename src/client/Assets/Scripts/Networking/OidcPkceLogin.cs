@@ -106,21 +106,24 @@ namespace EsportsTraining.Client.Networking
                 while (!callbackTask.IsCompleted) yield return null;
                 var callback = callbackTask.Result;
                 var query = ParseQuery(callback.Request.Url.Query);
-                WriteBrowserResponse(callback.Response, query.ContainsKey("error") ? "Login failed. You can close this browser window." : "Login completed. You can close this browser window.");
 
                 if (query.ContainsKey("error"))
                 {
+                    WriteBrowserResponse(callback.Response, "登录未完成", "请返回客户端重试登录。你可以关闭此页面。");
                     onFailure?.Invoke("OIDC login failed: " + GetValue(query, "error_description", GetValue(query, "error", "Unknown error.")));
                     yield break;
                 }
                 if (!query.ContainsKey("state") || !string.Equals(query["state"], state, StringComparison.Ordinal))
                 {
+                    WriteBrowserResponse(callback.Response, "无法确认此次登录", "登录请求不匹配。请返回客户端重新发起登录。");
                     onFailure?.Invoke("OIDC login returned an invalid state.");
                     yield break;
                 }
 
                 var code = GetValue(query, "code", null);
-                if (string.IsNullOrWhiteSpace(code)) { onFailure?.Invoke("OIDC login did not return an authorization code."); yield break; }
+                if (string.IsNullOrWhiteSpace(code)) { WriteBrowserResponse(callback.Response, "登录未完成", "没有收到授权信息，请返回客户端重试。"); onFailure?.Invoke("OIDC login did not return an authorization code."); yield break; }
+
+                WriteBrowserResponse(callback.Response, "请返回电竞训练分析", "客户端正在完成登录。最终结果将在客户端显示，你可以关闭此页面。");
 
                 var form = "grant_type=authorization_code" +
                     "&client_id=" + Uri.EscapeDataString(_clientId) +
@@ -186,10 +189,12 @@ namespace EsportsTraining.Client.Networking
             return values.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
         }
 
-        private static void WriteBrowserResponse(HttpListenerResponse response, string message)
+        private static void WriteBrowserResponse(HttpListenerResponse response, string title, string message)
         {
-            var bytes = Encoding.UTF8.GetBytes("<html><body><h2>" + WebUtility.HtmlEncode(message) + "</h2></body></html>");
+            var bytes = Encoding.UTF8.GetBytes(OidcBrowserPage.Build(title, message));
             response.ContentType = "text/html; charset=utf-8";
+            response.Headers["Cache-Control"] = "no-store";
+            response.Headers["Referrer-Policy"] = "no-referrer";
             response.ContentLength64 = bytes.Length;
             using (var output = response.OutputStream) output.Write(bytes, 0, bytes.Length);
         }

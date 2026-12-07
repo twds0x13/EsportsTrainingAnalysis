@@ -57,7 +57,7 @@ namespace EsportsTraining.Client.Core
             try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
             catch (Exception exception)
             {
-                _localWarning = "Eye-care state could not be saved locally: " + exception.Message;
+                _localWarning = "无法在本地保存护眼状态：" + exception.Message;
                 completed?.Invoke(false);
                 yield break;
             }
@@ -85,7 +85,8 @@ namespace EsportsTraining.Client.Core
             if (!_eyeCareRestRequired) { UpdateEyeCareRestState(); return; }
             if (!_eyeCareGroup.gameObject.activeSelf) _eyeCareReturnPage = _flow.CurrentPage;
             _eyeCareResultVisibleDuringRest = false;
-            _viewEyeCareResultButton.gameObject.SetActive(_eyeCareReturnPage == AppPage.Result);
+            _viewEyeCareResultButton.gameObject.SetActive(true);
+            SetEyeCareResultButtonAvailability(_eyeCareReturnPage == AppPage.Result && !_developerEyeCareRestPreview);
             if (_flow != null && _flow.CurrentPage != AppPage.Training)
             {
                 foreach (var group in new[] { _homeGroup, _configGroup, _settingsGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup })
@@ -93,10 +94,15 @@ namespace EsportsTraining.Client.Core
                 SetGroupVisible(_eyeCareGroup, true);
             }
             var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
-            _eyeCareCountdown.text = string.Format("{0:00}:{1:00} remaining", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
-            _eyeCareStatus.text = "Your required five-minute rest is in progress. You may view/confirm the result, but cannot start another session or change eye-care settings.";
+            _continueRestButton.interactable = !_eyeCareRestRequired;
+            if (_againButton != null) _againButton.interactable = !_eyeCareRestRequired;
+            _eyeCareCountdown.text = string.Format("{0:00}:{1:00}", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
+            _eyeCareStatus.text = "把视线移开屏幕，看看远处。";
+            _eyeCareAvailabilityNote.text = _eyeCareReturnPage == AppPage.Result
+                ? "本次结果已保留。完成休息后，可以开始下一次训练。"
+                : "完成休息后，可以开始下一次训练。";
             if (_eyeCareResultBanner != null)
-                _eyeCareResultBanner.text = "Eye-care rest: " + _eyeCareCountdown.text + " — you may review this result; another session is blocked.";
+                _eyeCareResultBanner.text = "护眼休息：" + _eyeCareCountdown.text + " — 可以查看本次成绩；休息结束前无法开始其他训练。";
         }
 
         private void UpdateEyeCareWorkflow()
@@ -109,6 +115,10 @@ namespace EsportsTraining.Client.Core
                     _eyeCareState.RestUntilUtc = null;
                     _eyeCareState.AccumulatedTrainingMilliseconds = 0;
                     _eyeCareRestRequired = false;
+                    _developerEyeCareRestPreview = false;
+                    SetEyeCareResultButtonAvailability(_eyeCareReturnPage == AppPage.Result);
+                    _continueRestButton.interactable = true;
+                    if (_againButton != null) _againButton.interactable = true;
                     _eyeCareResultVisibleDuringRest = false;
                     if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
                     if (!string.IsNullOrEmpty(_accountKey)) _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
@@ -117,12 +127,20 @@ namespace EsportsTraining.Client.Core
                 else if (_eyeCareResultVisibleDuringRest && _flow.CurrentPage == AppPage.Result)
                 {
                     var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
-                    _eyeCareCountdown.text = string.Format("{0:00}:{1:00} remaining", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
+                    _eyeCareCountdown.text = string.Format("剩余 {0:00}:{1:00}", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
                     if (_eyeCareResultBanner != null)
-                        _eyeCareResultBanner.text = "Eye-care rest: " + _eyeCareCountdown.text + " — review the result; another session is blocked.";
+                        _eyeCareResultBanner.text = "护眼休息：" + _eyeCareCountdown.text + " — 可以查看本次成绩；休息结束前无法开始其他训练。";
                 }
                 else ShowEyeCareRest();
             }
+        }
+
+        private void SetEyeCareResultButtonAvailability(bool available)
+        {
+            if (_viewEyeCareResultButton == null) return;
+            _viewEyeCareResultButton.interactable = available;
+            var label = _viewEyeCareResultButton.GetComponentInChildren<Text>();
+            if (label != null) label.color = available ? TextColor : MutedColor;
         }
 
         private void ViewEyeCareResult()
@@ -176,13 +194,13 @@ namespace EsportsTraining.Client.Core
             if (updateEyeCare && _eyeCareSyncRequired)
             {
                 yield return SynchronizeEyeCare(0, _ => { });
-                if (_eyeCareSyncRequired) { _settingsError.text = "Synchronize eye-care state before changing its interval."; yield break; }
+                if (_eyeCareSyncRequired) { _settingsError.text = "请先同步护眼状态，再修改休息间隔。"; yield break; }
             }
             if (updateEyeCare)
             {
                 bool account = false;
                 yield return EnsureAccount(value => account = value);
-                if (!account) { _settingsError.text = "Reconnect before changing the eye-care interval."; yield break; }
+                if (!account) { _settingsError.text = "请重新连接后再修改护眼休息间隔。"; yield break; }
                 EyeCareResponse response = null;
                 ApiError error = null;
                 yield return _api.UpdateEyeCareInterval(requestedInterval, value => response = value, value => error = value);
@@ -194,7 +212,7 @@ namespace EsportsTraining.Client.Core
                         yield return SynchronizeEyeCare(0, _ => { });
                         ShowEyeCareRest();
                     }
-                    _settingsError.text = "Eye-care setting was not saved. " + Describe(error);
+                    _settingsError.text = "护眼设置保存失败。" + Describe(error);
                     yield break;
                 }
 
@@ -287,6 +305,7 @@ namespace EsportsTraining.Client.Core
             try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
             catch (Exception exception)
             { Debug.LogError("开发者护眼休息操作已完成，但无法保存本地状态：" + exception.Message); }
+            if (!shorten) _developerEyeCareRestPreview = true;
             UpdateEyeCareRestState();
             if (_eyeCareRestRequired) ShowEyeCareRest();
             if (button != null) button.interactable = true;
@@ -305,7 +324,7 @@ namespace EsportsTraining.Client.Core
             SetEyeCareInterval(_eyeCareState.IntervalMinutes);
             _eyeCareIntervalDropdown.interactable = !_eyeCareState.IsRestRequired(_clock.UtcNow) && !_eyeCareRestRequired;
             if (_eyeCareStatus != null)
-                _eyeCareStatus.text = "Break required every " + _eyeCareState.IntervalMinutes + " minutes. Rest duration is fixed at five minutes.";
+                _eyeCareStatus.text = "每隔 " + _eyeCareState.IntervalMinutes + " 分钟需要休息一次，每次休息时长固定为五分钟。";
         }
     }
 }

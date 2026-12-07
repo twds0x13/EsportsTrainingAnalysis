@@ -53,12 +53,12 @@ namespace EsportsTraining.Client.Core
         private IEnumerator EnsureAccount(Action<bool> done)
         {
             var token = _tokenProvider == null ? null : _tokenProvider.GetAccessToken();
-            if (string.IsNullOrWhiteSpace(token)) { _configurationList.text = "Create an account or sign in before training."; done(false); yield break; }
+            if (string.IsNullOrWhiteSpace(token)) { _configurationList.text = "训练前请先创建账号或登录。"; done(false); yield break; }
             if (_accountKey != null && _accountToken == token && _accountServer == _settings.ApiBaseUrl) { done(true); yield break; }
             var epoch = _accountEpoch; bool success = false; string error = null;
             yield return _api.GetAccount(_ => success = true, e => error = Describe(e));
             if (epoch != _accountEpoch) { done(false); yield break; }
-            if (!success) { _configurationList.text = error ?? "Could not verify account."; done(false); yield break; }
+            if (!success) { _configurationList.text = error ?? "无法验证账号。"; done(false); yield break; }
             try
             {
                 // This JWT payload only selects a local partition after the server authenticated this exact token.
@@ -71,7 +71,7 @@ namespace EsportsTraining.Client.Core
                 _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
                 _pendingEyeCareClosedDuration = closedDuration;
             }
-            catch (Exception e) { _configurationList.text = "Local account partition failed: " + e.Message; done(false); yield break; }
+            catch (Exception e) { _configurationList.text = "本地账号数据分区失败：" + e.Message; done(false); yield break; }
             if (_pendingEyeCareClosedDuration > 0)
             {
                 var closedDuration = _pendingEyeCareClosedDuration; _pendingEyeCareClosedDuration = 0;
@@ -85,7 +85,7 @@ namespace EsportsTraining.Client.Core
             if (_eyeCareRestRequired || (_eyeCareState != null && _eyeCareState.IsRestRequired(_clock.UtcNow)))
             { ShowEyeCareRest(); return; }
             if (_eyeCareSyncRequired)
-            { _setupHint.text = "Synchronize eye-care status with the server before starting training."; return; }
+            { _setupHint.text = "开始训练前，请先与服务器同步护眼状态。"; return; }
             if (_creating || _uploadBusy || HasArena() || _fixedConfigurations.Count == 0) return;
             try
             {
@@ -132,14 +132,14 @@ namespace EsportsTraining.Client.Core
                         parameters.HiddenWaitMilliseconds = int.Parse(_hiddenWaitInput.text, CultureInfo.InvariantCulture);
                         parameters.Validate(); new ReactionTargetRound(endType, endValue, parameters); customSnapshot = JObject.FromObject(parameters);
                     }
-                    else throw new ArgumentException("Unsupported training mode.");
+                    else throw new ArgumentException("不支持的训练模式。");
                 }
                 else
                 {
                     if (exercise == "FixedTarget") new FixedTargetRound(endType, endValue, 0);
                     else if (exercise == "MovingTarget") new MovingTargetRound(MovingTargetParameters.Parse(preset.Snapshot), endType, endValue, 0);
                     else if (exercise == "ReactionTarget") new ReactionTargetRound(endType, endValue, ReactionTargetParameters.Parse(preset.Snapshot));
-                    else throw new ArgumentException("Unsupported training mode.");
+                    else throw new ArgumentException("不支持的训练模式。");
                 }
                 var request = new CreateSessionRequest
                 {
@@ -155,7 +155,7 @@ namespace EsportsTraining.Client.Core
         private IEnumerator CreateTraining(CreateSessionRequest request)
         {
             _creating = true; _startButton.interactable = false; _signInButton.interactable = false; _registerButton.interactable = false;
-            _setupHint.text = "Verifying account and creating online session...";
+            _setupHint.text = "正在验证账号并创建在线训练记录……";
             bool account = false; yield return EnsureAccount(ok => account = ok);
             SessionHistoryResponse session = null; ApiError error = null;
             if (account)
@@ -171,10 +171,10 @@ namespace EsportsTraining.Client.Core
                     yield return SynchronizeEyeCare(0, _ => { });
                     if (_eyeCareRestRequired) { ShowEyeCareRest(); yield break; }
                 }
-                _setupHint.text = account ? Describe(error) : "Sign in to an available server before starting.";
+                _setupHint.text = account ? Describe(error) : "开始训练前请先登录可用的服务器。";
                 yield break;
             }
-            if (_flow.CurrentPage != AppPage.TrainingSetup) { _setupHint.text = "Session created; reopen training to start another run."; yield break; }
+            if (_flow.CurrentPage != AppPage.TrainingSetup) { _setupHint.text = "训练记录已创建；如需再次训练，请重新打开训练页面。"; yield break; }
             try
             {
                 _activeExerciseType = session.ExerciseType;
@@ -198,7 +198,7 @@ namespace EsportsTraining.Client.Core
                     _reactionRound = new ReactionTargetRound(session.EndConditionType, session.EndConditionValue, _reactionParameters); _lastReactionPhase = ReactionTargetPhase.NotStarted;
                     var go = new GameObject("Reaction Target Arena"); _aimArena = go.AddComponent<AimTrainingArena>(); _aimArena.Build(_reactionParameters.AreaWidthMeters, _reactionParameters.AreaHeightMeters, _reactionParameters.TargetRadiusMeters, _reactionParameters.DistanceMeters, _reactionParameters.FieldOfViewDegrees, _reactionParameters.CenterXMeters, _reactionParameters.CenterYMeters); _aimArena.View.rect = GetLetterboxViewport();
                 }
-                else throw new ArgumentException("Unsupported exercise type returned by server.");
+                else throw new ArgumentException("服务器返回了不支持的训练项目。");
                 _activeRecord = new LocalSessionRecord { SessionId = session.SessionId, AccountKey = _accountKey, ExerciseType = session.ExerciseType,
                     ConfigurationVersion = session.ConfigurationVersion, ConfigurationSnapshot = session.ConfigurationSnapshot, Session = session,
                     ApiBaseUrl = _settings.ApiBaseUrl, SyncStatus = "NotQueued" };
@@ -207,7 +207,7 @@ namespace EsportsTraining.Client.Core
                 _preparationPauseTotal = 0; _lastCheckpoint = 0; _preparationStamp = _clock.GetMonotonicTimestamp();
                 NavigateTo(AppPage.Training); SetGroupVisible(_pauseGroup, false); CaptureCursor(true);
             }
-            catch (Exception e) { DisposeArena(); _setupHint.text = "Could not start training: " + e.Message; }
+            catch (Exception e) { DisposeArena(); _setupHint.text = "无法开始训练：" + e.Message; }
         }
 private long Elapsed(long stamp)
         { return SystemClientTimeSource.ElapsedMilliseconds(_clock, stamp, _clock.GetMonotonicTimestamp()); }
@@ -226,7 +226,7 @@ private long Elapsed(long stamp)
                         if (key.keyCode != Key.Escape && ClientSettings.IsAllowedExitKey(key.keyCode.ToString()))
                             _exitKeyDraft = key.keyCode.ToString();
                         _capturingKey = false;
-                        if (_exitKeyText != null) _exitKeyText.text = "Exit / pause key: " + _exitKeyDraft;
+                        if (_exitKeyText != null) _exitKeyText.text = "退出 / 暂停按键：" + _exitKeyDraft;
                         break;
                     }
                 }
@@ -247,7 +247,7 @@ private long Elapsed(long stamp)
             if (!RoundStarted())
             {
                 var remaining = _preparationSeconds - (Elapsed(_preparationStamp) - _preparationPauseTotal) / 1000d;
-                _hud.text = "PREPARE  " + Math.Max(1, Math.Ceiling(remaining)) + "    |    " + _settings.ExitKey + " / Esc: pause & exit";
+                _hud.text = "准备  " + Math.Max(1, Math.Ceiling(remaining)) + "    |    " + _settings.ExitKey + " / Esc：暂停并退出";
                 if (remaining <= 0)
                 {
                     _roundStartStamp = _clock.GetMonotonicTimestamp(); _roundStartedUtc = DateTimeOffset.UtcNow;
@@ -293,10 +293,11 @@ private long Elapsed(long stamp)
             }
             var session = _activeRecord.Session;
             var activeMs = RoundActiveDuration(); var hits = RoundHits(); var misses = RoundMisses();
-            var progress = session.EndConditionType == "Countdown" ? Math.Max(0, session.EndConditionValue - activeMs / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + "s left" : hits + " / " + session.EndConditionValue + " hits";
+            var progress = session.EndConditionType == "Countdown" ? Math.Max(0, session.EndConditionValue - activeMs / 1000d).ToString("0.0", CultureInfo.InvariantCulture) + " 秒" : hits + " / " + session.EndConditionValue + " 次命中";
             var total = hits + misses;
-            _hud.text = progress + " | Hits " + hits + " Misses " + misses + " Accuracy " + (total == 0 ? 0 : hits / (double)total).ToString("P0") +
-             " | " + (RoundPauseOccurred() ? "INVALID (paused)" : "") + " " + _settings.ExitKey + " / Esc: pause";
+            _hud.text = progress;
+            _hudStatistics.text = "命中 " + hits + "    未命中 " + misses + "    命中率 " + (total == 0 ? 0 : hits / (double)total).ToString("P0");
+            _hudShortcut.text = (RoundPauseOccurred() ? "已暂停，不计入排名    " : "") + _settings.ExitKey + " / Esc：暂停";
             if (elapsed - _lastCheckpoint >= 2000) SaveCheckpoint();
             if (RoundFinished()) CompleteRound();
         }
@@ -358,7 +359,7 @@ private long Elapsed(long stamp)
             if (!HasArena() || _roundEnding || _pauseGroup.gameObject.activeSelf) return;
             if (RoundStarted()) PauseRound(Elapsed(_roundStartStamp));
             else { _preparationPaused = true; _pausePreparationStamp = _clock.GetMonotonicTimestamp(); }
-            _pauseMessage.text = "PAUSED\nThis run is invalid for rankings. Time and sampling are stopped.\nResume or end the run; your result will be saved.";
+            _pauseMessage.text = "已暂停\n本次成绩不计入排行榜。计时与采样均已停止。\n继续或结束训练，成绩将会保存。";
             SetGroupVisible(_pauseGroup, true); CaptureCursor(false); SaveCheckpoint();
         }
         private void ResumeTraining()
@@ -386,7 +387,7 @@ private long Elapsed(long stamp)
             _activeRecord.ConnectivityEvents = _connectivity.Events.Select(e => JObject.FromObject(e)).ToList();
             try { _sessionStore.Save(_activeRecord); }
             catch (Exception e)
-            { PauseRound(Elapsed(_roundStartStamp)); SetGroupVisible(_pauseGroup, true); CaptureCursor(false); _pauseMessage.text = "Local save failed. Training paused.\n" + e.Message + "\nFree disk space before resuming."; }
+            { PauseRound(Elapsed(_roundStartStamp)); SetGroupVisible(_pauseGroup, true); CaptureCursor(false); _pauseMessage.text = "本地保存失败，训练已暂停。\n" + e.Message + "\n请释放磁盘空间后再继续。"; }
         }
         private void CompleteRound()
         {
@@ -415,10 +416,10 @@ private long Elapsed(long stamp)
                     _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
                     if (_eyeCareState.IsRestRequired(_clock.UtcNow)) ShowEyeCareRest();
                 }
-                catch (Exception e) { Debug.LogError("Could not save local eye-care state; the server will enforce the synchronized rest policy. " + e.Message); }
+                catch (Exception e) { Debug.LogError("无法保存本地护眼状态；服务器仍会执行已同步的休息策略。" + e.Message); }
             }
             try { _sessionStore.Save(_lastRecord); RenderResult(); UploadRecord(_lastRecord, RenderResult); }
-            catch (Exception e) { _resultText.text = "Result is in memory. Local save failed: " + e.Message + "\nFree space and Retry upload before closing."; }
+            catch (Exception e) { _resultText.text = "训练结果暂存在内存中。本地保存失败：" + e.Message + "\n请释放磁盘空间，并在关闭前重试上传。"; }
         }
         private Dictionary<string, decimal> RoundMetrics()
         {
