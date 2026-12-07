@@ -79,6 +79,26 @@ namespace EsportsTraining.Client.Tests
         }
 #endif
         [UnityTest]
+        public IEnumerator TrainingCursorCaptureTogglesCenteredCrosshairAndRestoresPointer()
+        {
+            yield return SceneManager.LoadSceneAsync("Startup"); yield return null;
+            var app = GameObject.Find("Startup Application").GetComponent<StartupApplication>(); Install(app);
+            var crosshair = Get<RectTransform>(app, "_trainingCrosshair");
+
+            typeof(StartupApplication).GetMethod("CaptureCursor", Private).Invoke(app, new object[] { true });
+            Assert.IsTrue(crosshair.gameObject.activeSelf);
+            Assert.AreEqual(4, crosshair.childCount, "The crosshair is composed of four non-blocking line segments.");
+            Assert.AreEqual(Vector2.zero, crosshair.anchoredPosition);
+            Assert.IsFalse(Cursor.visible);
+            for (var i = 0; i < crosshair.childCount; i++)
+                Assert.IsFalse(crosshair.GetChild(i).GetComponent<Image>().raycastTarget);
+
+            typeof(StartupApplication).GetMethod("CaptureCursor", Private).Invoke(app, new object[] { false });
+            Assert.IsFalse(crosshair.gameObject.activeSelf, "Releasing the training cursor also hides the crosshair.");
+            Assert.IsTrue(Cursor.visible);
+        }
+
+        [UnityTest]
         public IEnumerator ExpiredRestStaysOnPageUntilExplicitConfirmation()
         {
             yield return SceneManager.LoadSceneAsync("Startup"); yield return null;

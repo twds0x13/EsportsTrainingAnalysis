@@ -18,6 +18,7 @@ namespace EsportsTraining.Client.Core
         private InputField _nicknameInput, _fromInput, _toInput;
         private Text _exitKeyText, _customLabel, _modeSpecificLabel, _movingSpeedLabel, _sampleIntervalLabel, _hiddenWaitLabel, _setupHint, _hud, _pauseMessage, _resultText, _historyStatus, _boardStatus, _profileStatus;
         private Button _startButton, _historyNext, _boardNext, _retryResultButton;
+        private RectTransform _trainingCrosshair;
         private CanvasGroup _trainingGroup, _pauseGroup, _resultGroup, _historyGroup, _boardGroup, _profileGroup, _eyeCareGroup;
         private Text _eyeCareStatus, _eyeCareCountdown, _eyeCareAvailabilityNote, _eyeCareResultBanner;
         private Button _viewEyeCareResultButton;

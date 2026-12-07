@@ -353,7 +353,11 @@ private long Elapsed(long stamp)
             }
         }
         private void CaptureCursor(bool capture)
-        { Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !capture; }
+        {
+            Cursor.lockState = capture ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !capture;
+            if (_trainingCrosshair != null) _trainingCrosshair.gameObject.SetActive(capture);
+        }
         private void PauseForFocusLoss()
         {
             if (!HasArena() || _roundEnding || _pauseGroup.gameObject.activeSelf) return;

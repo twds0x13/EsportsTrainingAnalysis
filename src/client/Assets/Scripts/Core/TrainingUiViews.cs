@@ -236,13 +236,36 @@ namespace EsportsTraining.Client.Core
             _hud = Label(_trainingGroup.transform, "准备中……", 0, 355, 600, 60, 28);
             _hudStatistics = Label(_trainingGroup.transform, "", -370, 395, 650, 40, 18);
             _hudShortcut = Label(_trainingGroup.transform, "", 470, 395, 480, 40, 16); _hudShortcut.color = MutedColor;
-            Label(_trainingGroup.transform, "+", 0, 0, 36, 36, 27);
+            _trainingCrosshair = BuildTrainingCrosshair(_trainingGroup.transform);
             _pauseGroup = FullPanel(parent, "Pause Overlay", true);
             Label(_pauseGroup.transform, "训练已暂停", 0, 155, 900, 65, 34);
             _pauseMessage = Label(_pauseGroup.transform, "本次成绩不参与排名。", 0, 70, 900, 75, 21);
             CreateButton(_pauseGroup.transform, "继续训练", new Vector2(0, -35), new Vector2(370, 56), AccentColor, ResumeTraining);
             CreateButton(_pauseGroup.transform, "结束并查看结果", new Vector2(0, -115), new Vector2(370, 54), PanelColor, EndEarly);
             BuildResultPage(parent); BuildHistoryPage(parent); BuildLeaderboardPage(parent); BuildAccountPage(parent); BuildRestPage(parent);
+        }
+
+        private RectTransform BuildTrainingCrosshair(Transform parent)
+        {
+            var root = CreateRect("Training Crosshair", parent, Vector2.one * .5f, Vector2.one * .5f,
+                new Vector2(24f, 24f), Vector2.zero);
+            AddCrosshairSegment(root, new Vector2(0f, 7f), new Vector2(2f, 8f));
+            AddCrosshairSegment(root, new Vector2(0f, -7f), new Vector2(2f, 8f));
+            AddCrosshairSegment(root, new Vector2(-7f, 0f), new Vector2(8f, 2f));
+            AddCrosshairSegment(root, new Vector2(7f, 0f), new Vector2(8f, 2f));
+            root.gameObject.SetActive(false);
+            return root;
+        }
+
+        private static void AddCrosshairSegment(Transform parent, Vector2 position, Vector2 size)
+        {
+            var segment = CreateRect("Segment", parent, Vector2.one * .5f, Vector2.one * .5f, size, position);
+            var image = SetImage(segment.gameObject, Color.white);
+            image.raycastTarget = false;
+            var shadow = segment.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, .8f);
+            shadow.effectDistance = new Vector2(1f, -1f);
+            shadow.useGraphicAlpha = true;
         }
 
         private void BuildResultPage(Transform parent)
