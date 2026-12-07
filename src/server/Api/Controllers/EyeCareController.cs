@@ -18,6 +18,27 @@ public sealed class EyeCareController(CurrentAccount currentAccount, EyeCareServ
         return Ok(ToResponse(await eyeCare.GetAsync(account.AccountId, cancellationToken)));
     }
 
+    [HttpPost("complete-rest")]
+    public async Task<ActionResult<EyeCareResponse>> CompleteRest(CancellationToken cancellationToken)
+    {
+        var account = await currentAccount.GetAsync(cancellationToken);
+        var outcome = await eyeCare.CompleteRestAsync(account.AccountId, cancellationToken);
+        if (outcome.Status == CompleteEyeCareRestStatus.NotElapsed)
+        {
+            var problem = new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "Eye-care rest has not elapsed.",
+                Detail = "The rest period must finish before it can be confirmed."
+            };
+            problem.Extensions["code"] = "EyeCareRestNotElapsed";
+            problem.Extensions["restUntilUtc"] = outcome.State.RestUntilUtc;
+            return Conflict(problem);
+        }
+
+        return Ok(ToResponse(outcome.State));
+    }
+
     [HttpPost("resume")]
     public async Task<ActionResult<EyeCareResponse>> ResumeAfterApplicationClose(
         [FromBody] ApplicationResumeRequest request,
@@ -51,7 +72,7 @@ public sealed class EyeCareController(CurrentAccount currentAccount, EyeCareServ
                 {
                     Status = StatusCodes.Status409Conflict,
                     Title = "Eye-care rest is in progress.",
-                    Detail = "Eye-care settings cannot be changed until the required rest period has elapsed."
+                    Detail = "Eye-care settings cannot be changed until the rest period has elapsed and is confirmed."
                 };
                 problem.Extensions["code"] = "EyeCareRestInProgress";
                 problem.Extensions["restUntilUtc"] = outcome.State.RestUntilUtc;

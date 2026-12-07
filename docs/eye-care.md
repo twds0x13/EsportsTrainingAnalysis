@@ -5,26 +5,27 @@
 - 默认累计 30 分钟有效训练后休息 5 分钟；可配置触发间隔 15–60 分钟，5 分钟休息时长固定。
 - 训练累计使用 session 的 `activeDurationMs`，不把准备、暂停或结果页面时间算作训练时间。
 - 每个完成结果只计入一次。结果完成与账号护眼累计/休息截止时间在 PostgreSQL 同一事务更新；重试结果不会重复累计。
-- 休息截止时间由服务端时间建立。应用关闭期间继续经过休息时间；本地客户端同时保存状态，以便重启和服务暂时不可用时恢复界面。
-- 应用关闭超过 5 分钟会重置训练累计；恰好 5 分钟或更短不会重置。若关闭期间正处于强制休息，休息截止时间继续有效，不会被关闭规则取消。
-- 休息期间可留在结果页查看/确认结果，但客户端和服务端都阻止新训练；服务端还拒绝护眼间隔修改。
+- 休息截止时间由服务端时间建立。到达截止时间只表示最低休息时长已满足；待用户点击“休息结束后继续”确认前，休息仍保持待完成状态。应用关闭期间继续经过休息时间；重启后恢复同一待确认状态。
+- 应用关闭超过 5 分钟会重置训练累计；恰好 5 分钟或更短不会重置。若关闭期间处于强制休息，关闭时长继续计入休息，但即使截止时间已到，重新打开后仍须点击继续确认。
+- 休息期间可查看/确认本次结果；截止时间到达前继续按钮不可用。截止时间到达后，客户端和服务端仍阻止新训练并拒绝护眼间隔修改，直到完成确认。
 
 ## API
 
 受 OIDC Bearer 认证，状态按内部账号 ID 隔离：
 
-- `GET /api/v1/account/eye-care`：读取间隔、累计训练毫秒、服务端时间和休息截止时间。
-- `PUT /api/v1/account/eye-care/settings`：更新 `intervalMinutes`（15–60）。休息中返回 `409 Conflict`，错误码为 `EyeCareRestInProgress`。
-- `POST /api/v1/account/eye-care/resume`：提交应用关闭时长，超过 300000 毫秒时按关闭规则重置累计；强制休息截止时间不受此操作影响。
-- `POST /api/v1/sessions`：休息中创建训练返回 `409 Conflict`，错误码为 `EyeCareRestInProgress`。
+- `GET /api/v1/account/eye-care`：读取间隔、累计训练毫秒、服务端时间和休息状态。截止时间已过但尚未确认时，仍返回 `isRestRequired: true`，并保留 `restUntilUtc`。
+- `PUT /api/v1/account/eye-care/settings`：更新 `intervalMinutes`（15–60）。待确认休息期间返回 `409 Conflict`，错误码为 `EyeCareRestInProgress`。
+- `POST /api/v1/account/eye-care/complete-rest`：确认休息完成。截止时间未到返回 `409 Conflict`，错误码为 `EyeCareRestNotElapsed`；到期后清除待确认状态、重置累计并将训练重新起算边界设为确认时刻，然后返回更新后的护眼状态。重复请求幂等。
+- `POST /api/v1/account/eye-care/resume`：提交应用关闭时长，超过 300000 毫秒时按关闭规则重置累计；待确认的强制休息不会被此操作自动完成。
+- `POST /api/v1/sessions`：存在待确认休息时（包括截止时间已过）创建训练返回 `409 Conflict`，错误码为 `EyeCareRestInProgress`。
 
-会话完成与护眼贡献以事务和账号级 PostgreSQL advisory lock 串行化，避免并发训练创建或重复结果绕过休息门槛。数据库 migrations `005_add_eye_care_state.sql` 和 `006_add_eye_care_reset_boundary.sql` 创建账号状态、幂等 session 贡献表及训练重新起算时间边界。
+会话完成与护眼贡献以事务和账号级 PostgreSQL advisory lock 串行化，避免并发训练创建或重复结果绕过休息门槛。数据库 migrations `005_add_eye_care_state.sql`、`006_add_eye_care_reset_boundary.sql` 和 `007_require_eye_care_rest_confirmation.sql` 创建账号状态、幂等 session 贡献表及训练重新起算时间边界；007 会清理升级前遗留的已过期休息记录，避免将旧逻辑下已经完成的休息误判为待确认。
 
 ## 本地状态
 
 客户端使用 `Application.persistentDataPath/accounts/<account-key>/eye-care/<server-key>.json` 保存账号/API 分区状态，原子替换并保留备份。服务端状态是已同步结果的权威累计；存在本地待上传结果时，客户端先合并这些结果，上传后再从服务端对账。离线期间本地休息继续生效；重新联网后从服务端读取截止时间和设置状态。
 
-客户端登录后同步护眼状态。手动客户端验收应覆盖：达阈值后结束 session、结果页仍可查看、尝试训练被拦截、休息到期放行；休息中尝试改间隔返回冲突；关掉应用后分别等待 5 分钟以内和超过 5 分钟再启动。
+客户端登录后同步护眼状态。手动验收应覆盖：达阈值后结束 session、结果页仍可查看；截止时间到达后护眼页仍停留、继续按钮可用、尝试训练和修改间隔仍被服务端拒绝；点击继续确认后才允许开始训练；关掉应用后分别等待 5 分钟以内和超过 5 分钟再启动，并确认强制休息状态跨重启保留。
 
 ## 开发者护眼休息测试
 

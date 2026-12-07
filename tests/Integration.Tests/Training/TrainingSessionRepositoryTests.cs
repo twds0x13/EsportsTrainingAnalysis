@@ -183,7 +183,7 @@ public sealed class TrainingSessionRepositoryTests
                 versions.Add(reader.GetInt32(0));
             }
 
-            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6 }, versions);
+            Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7 }, versions);
         }
         finally
         {

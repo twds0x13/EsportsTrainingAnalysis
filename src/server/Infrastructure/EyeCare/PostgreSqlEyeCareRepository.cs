@@ -11,7 +11,6 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
         await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
-        await ClearExpiredRestAsync(connection, transaction, accountId, cancellationToken);
         var state = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return state;
@@ -26,7 +25,6 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
         await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
-        await ClearExpiredRestAsync(connection, transaction, accountId, cancellationToken);
         var current = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
         if (current.IsRestRequired)
         {
@@ -78,10 +76,40 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
         await RecordCompletedSessionInTransactionAsync(
             connection, transaction, accountId, sessionId, activeTrainingMilliseconds, cancellationToken);
-        await ClearExpiredRestAsync(connection, transaction, accountId, cancellationToken);
         var state = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return state;
+    }
+
+    public async Task<CompleteEyeCareRestOutcome> CompleteRestAsync(Guid accountId, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
+        await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
+        var current = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
+        if (current.RestUntilUtc.HasValue && current.RestUntilUtc.Value > current.ServerTimeUtc)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return new CompleteEyeCareRestOutcome(CompleteEyeCareRestStatus.NotElapsed, current);
+        }
+
+        if (current.RestUntilUtc.HasValue)
+        {
+            await using var complete = new NpgsqlCommand("""
+                UPDATE account_eye_care_state
+                SET accumulated_training_ms = 0,
+                    rest_until_utc = NULL,
+                    training_eligible_after_utc = clock_timestamp()
+                WHERE account_id = @account_id AND rest_until_utc <= clock_timestamp();
+                """, connection, transaction);
+            complete.Parameters.AddWithValue("account_id", accountId);
+            await complete.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var state = await ReadStateAsync(connection, transaction, accountId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new CompleteEyeCareRestOutcome(CompleteEyeCareRestStatus.Completed, state);
     }
 
     internal static async Task RecordCompletedSessionInTransactionAsync(
@@ -93,7 +121,6 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         CancellationToken cancellationToken)
     {
         await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
-        await ClearExpiredRestAsync(connection, transaction, accountId, cancellationToken);
 
         await using var contribution = new NpgsqlCommand("""
             INSERT INTO eye_care_session_contributions (
@@ -179,7 +206,6 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         await EyeCareDatabaseLock.AcquireAsync(connection, transaction, accountId, cancellationToken);
         await EnsureStateAsync(connection, transaction, accountId, cancellationToken);
-        await ClearExpiredRestAsync(connection, transaction, accountId, cancellationToken);
         if (closedDurationMilliseconds > TimeSpan.FromMinutes(5).TotalMilliseconds)
         {
             await using var reset = new NpgsqlCommand("""
@@ -251,21 +277,6 @@ public sealed class PostgreSqlEyeCareRepository(NpgsqlDataSource dataSource) : I
             INSERT INTO account_eye_care_state (account_id)
             VALUES (@account_id)
             ON CONFLICT (account_id) DO NOTHING;
-            """, connection, transaction);
-        command.Parameters.AddWithValue("account_id", accountId);
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
-    internal static async Task ClearExpiredRestAsync(
-        NpgsqlConnection connection,
-        NpgsqlTransaction transaction,
-        Guid accountId,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand("""
-            UPDATE account_eye_care_state
-            SET accumulated_training_ms = 0, rest_until_utc = NULL
-            WHERE account_id = @account_id AND rest_until_utc <= clock_timestamp();
             """, connection, transaction);
         command.Parameters.AddWithValue("account_id", accountId);
         await command.ExecuteNonQueryAsync(cancellationToken);

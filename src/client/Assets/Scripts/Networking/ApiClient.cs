@@ -68,6 +68,8 @@ namespace EsportsTraining.Client.Networking
         { return SendJson("GET", "/api/v1/account/eye-care", null, success, failure); }
         public IEnumerator UpdateEyeCareInterval(int intervalMinutes, Action<EyeCareResponse> success, Action<ApiError> failure)
         { return SendJson("PUT", "/api/v1/account/eye-care/settings", JsonConvert.SerializeObject(new { intervalMinutes }), success, failure); }
+        public IEnumerator CompleteEyeCareRest(Action<EyeCareResponse> success, Action<ApiError> failure)
+        { return SendJson("POST", "/api/v1/account/eye-care/complete-rest", "{}", success, failure); }
         public IEnumerator RecordApplicationResume(long closedDurationMilliseconds, Action<EyeCareResponse> success, Action<ApiError> failure)
         { return SendJson("POST", "/api/v1/account/eye-care/resume", JsonConvert.SerializeObject(new { closedDurationMilliseconds }), success, failure); }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

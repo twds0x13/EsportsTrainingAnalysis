@@ -55,10 +55,8 @@ public sealed class PostgreSqlTrainingSessionRepository : ITrainingSessionReposi
                 connection, transaction, session.OwnerId, cancellationToken);
             await EsportsTraining.Infrastructure.EyeCare.PostgreSqlEyeCareRepository.EnsureStateAsync(
                 connection, transaction, session.OwnerId, cancellationToken);
-            await EsportsTraining.Infrastructure.EyeCare.PostgreSqlEyeCareRepository.ClearExpiredRestAsync(
-                connection, transaction, session.OwnerId, cancellationToken);
             await using var restCheck = new NpgsqlCommand("""
-                SELECT rest_until_utc > clock_timestamp()
+                SELECT rest_until_utc IS NOT NULL
                 FROM account_eye_care_state WHERE account_id = @account_id;
                 """, connection, transaction);
             restCheck.Parameters.AddWithValue("account_id", session.OwnerId);

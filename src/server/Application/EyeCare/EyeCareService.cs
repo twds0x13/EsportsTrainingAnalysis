@@ -7,7 +7,7 @@ public sealed record EyeCareState(
     DateTimeOffset? TrainingEligibleAfterUtc,
     DateTimeOffset ServerTimeUtc)
 {
-    public bool IsRestRequired => RestUntilUtc is not null && RestUntilUtc > ServerTimeUtc;
+    public bool IsRestRequired => RestUntilUtc is not null;
 }
 
 public enum UpdateEyeCareIntervalStatus
@@ -18,9 +18,19 @@ public enum UpdateEyeCareIntervalStatus
 
 public sealed record UpdateEyeCareIntervalOutcome(UpdateEyeCareIntervalStatus Status, EyeCareState State);
 
+public enum CompleteEyeCareRestStatus
+{
+    Completed,
+    NotElapsed
+}
+
+public sealed record CompleteEyeCareRestOutcome(CompleteEyeCareRestStatus Status, EyeCareState State);
+
 public interface IEyeCareRepository
 {
     Task<EyeCareState> GetAsync(Guid accountId, CancellationToken cancellationToken);
+
+    Task<CompleteEyeCareRestOutcome> CompleteRestAsync(Guid accountId, CancellationToken cancellationToken);
 
     Task<UpdateEyeCareIntervalOutcome> UpdateIntervalAsync(
         Guid accountId,
@@ -53,6 +63,9 @@ public sealed class EyeCareService(IEyeCareRepository repository)
 
     public Task<EyeCareState> GetAsync(Guid accountId, CancellationToken cancellationToken) =>
         repository.GetAsync(accountId, cancellationToken);
+
+    public Task<CompleteEyeCareRestOutcome> CompleteRestAsync(Guid accountId, CancellationToken cancellationToken) =>
+        repository.CompleteRestAsync(accountId, cancellationToken);
 
     public Task<bool> IsRestRequiredAsync(Guid accountId, CancellationToken cancellationToken) =>
         repository.IsRestRequiredAsync(accountId, cancellationToken);

@@ -47,10 +47,11 @@ namespace EsportsTraining.Client.Tests
             Assert.AreEqual(300001, state.PendingClosedDurationMilliseconds);
 
             state.RestUntilUtc = Start.AddMinutes(4);
+            state.RestPendingConfirmation = true;
             EyeCareRules.RecordApplicationClose(state, Start);
             EyeCareRules.ApplyApplicationResume(state, Start.AddMinutes(6));
-            Assert.IsFalse(state.IsRestRequired(Start.AddMinutes(6)));
-            Assert.IsNull(state.RestUntilUtc);
+            Assert.IsTrue(state.IsRestRequired(Start.AddMinutes(6)));
+            Assert.AreEqual(Start.AddMinutes(4), state.RestUntilUtc, "Elapsed rest still requires explicit confirmation after relaunch.");
         }
 
         [Test]
@@ -58,10 +59,27 @@ namespace EsportsTraining.Client.Tests
         {
             var state = new EyeCareLocalState { IntervalMinutes = 30, AccumulatedTrainingMilliseconds = 1200 };
             var localNow = Start.AddHours(1);
-            EyeCareRules.MergeServerState(state, 30, 0, Start.AddMinutes(3),
+            EyeCareRules.MergeServerState(state, 30, 0, Start.AddMinutes(3), true,
                 Start.AddMinutes(3), Start, localNow, hasPendingLocalSessions: true);
             Assert.AreEqual(localNow.AddMinutes(3), state.RestUntilUtc);
             Assert.AreEqual(0, state.AccumulatedTrainingMilliseconds);
+        }
+
+        [Test]
+        public void ExpiredServerRestRemainsRequiredUntilAcknowledged()
+        {
+            var state = new EyeCareLocalState { AccumulatedTrainingMilliseconds = 1200 };
+            var now = Start.AddMinutes(10);
+            EyeCareRules.MergeServerState(state, 30, 0, Start.AddMinutes(4), true,
+                Start.AddMinutes(4), Start.AddMinutes(5), now, hasPendingLocalSessions: false);
+
+            Assert.IsTrue(state.IsRestRequired(now));
+            Assert.IsTrue(state.RestPendingConfirmation);
+            Assert.Less(state.RestUntilUtc.Value, now);
+
+            state.RestPendingConfirmation = false;
+            state.RestUntilUtc = null;
+            Assert.IsFalse(state.IsRestRequired(now));
         }
 
         [Test]

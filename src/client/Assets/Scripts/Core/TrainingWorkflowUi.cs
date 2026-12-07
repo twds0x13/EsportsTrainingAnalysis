@@ -26,7 +26,8 @@ namespace EsportsTraining.Client.Core
 #endif
         private Dropdown _eyeCareIntervalDropdown;
         private bool _eyeCareRestRequired;
-        private bool _eyeCareSyncRequired, _eyeCareResultVisibleDuringRest, _developerEyeCareRestPreview;
+        private bool _eyeCareSyncRequired, _eyeCareResultVisibleDuringRest, _developerEyeCareRestPreview, _eyeCareConfirmingRest;
+        private string _eyeCareRestActionError;
         private AppPage _eyeCareReturnPage = AppPage.Home;
         private EyeCareLocalState _eyeCareState;
         private EyeCareStateStore _eyeCareStore;

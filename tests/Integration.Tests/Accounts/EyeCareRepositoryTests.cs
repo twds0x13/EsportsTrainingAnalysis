@@ -45,7 +45,7 @@ public sealed class EyeCareRepositoryTests
     }
 
     [Fact]
-    public async Task Session_creation_is_denied_during_rest_but_allowed_after_it_expires()
+    public async Task Session_creation_remains_denied_after_rest_until_explicit_confirmation()
     {
         await using var database = await PostgreSqlTestDatabase.CreateAsync();
         var accounts = new PostgreSqlAccountRepository(database.DataSource);
@@ -77,6 +77,20 @@ public sealed class EyeCareRepositoryTests
             expire.Parameters.AddWithValue("account", account.AccountId);
             await expire.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
+        var pending = await eyeCare.GetAsync(account.AccountId, TestContext.Current.CancellationToken);
+        Assert.True(pending.IsRestRequired);
+        Assert.NotNull(pending.RestUntilUtc);
+        Assert.True(pending.RestUntilUtc.GetValueOrDefault() < pending.ServerTimeUtc);
+
+        var stillBlocked = await sessions.CreateAsync(session, "create-1", TestContext.Current.CancellationToken);
+        Assert.Equal(CreateSessionStatus.EyeCareRestRequired, stillBlocked.Status);
+
+        var completed = await eyeCare.CompleteRestAsync(account.AccountId, TestContext.Current.CancellationToken);
+        Assert.Equal(CompleteEyeCareRestStatus.Completed, completed.Status);
+        Assert.False(completed.State.IsRestRequired);
+        Assert.Null(completed.State.RestUntilUtc);
+        Assert.True(completed.State.TrainingEligibleAfterUtc.GetValueOrDefault() > pending.RestUntilUtc.GetValueOrDefault());
+
         var allowed = await sessions.CreateAsync(session, "create-1", TestContext.Current.CancellationToken);
         Assert.Equal(CreateSessionStatus.Created, allowed.Status);
     }

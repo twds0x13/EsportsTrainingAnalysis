@@ -79,6 +79,25 @@ namespace EsportsTraining.Client.Tests
         }
 #endif
         [UnityTest]
+        public IEnumerator ExpiredRestStaysOnPageUntilExplicitConfirmation()
+        {
+            yield return SceneManager.LoadSceneAsync("Startup"); yield return null;
+            var app = GameObject.Find("Startup Application").GetComponent<StartupApplication>(); Install(app);
+            Set(app, "_eyeCareState", new EyeCareLocalState
+            {
+                RestUntilUtc = DateTimeOffset.UtcNow.AddMinutes(-1),
+                RestPendingConfirmation = true
+            });
+            Call(app, "ShowEyeCareRest");
+            Call(app, "UpdateEyeCareWorkflow"); yield return null;
+
+            var restPage = Get<CanvasGroup>(app, "_eyeCareGroup");
+            Assert.AreEqual(1f, restPage.alpha, "Elapsed time alone must not dismiss the rest page.");
+            Assert.IsTrue(Get<Button>(app, "_continueRestButton").interactable);
+            Assert.IsTrue(Get<EyeCareLocalState>(app, "_eyeCareState").RestPendingConfirmation);
+        }
+
+        [UnityTest]
         public IEnumerator ApprovedViewsRenderAndDeveloperActionsStayAtTheEdge()
         {
             yield return SceneManager.LoadSceneAsync("Startup"); yield return null;

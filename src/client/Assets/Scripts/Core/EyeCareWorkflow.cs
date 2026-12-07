@@ -42,28 +42,39 @@ namespace EsportsTraining.Client.Core
                 yield break;
             }
 
-            var pending = _sessionStore.LoadAll(_accountKey, out _localWarning)
-                .Where(record => record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded")
-                .ToArray();
-            var serverNow = response.ServerTimeUtc;
-            EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
-                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
-                response.TrainingEligibleAfterUtc, serverNow, _clock.UtcNow, pending.Length > 0);
-            foreach (var record in pending)
+            if (!ApplyEyeCareResponse(response))
             {
-                EyeCareRules.RecordSession(_eyeCareState, record.SessionId,
-                    record.Submission.ActiveDurationMs, record.Submission.EndedAtUtc);
+                completed?.Invoke(false);
+                yield break;
             }
+            if (_eyeCareState.PendingClosedDurationMilliseconds == 0) _eyeCareSyncRequired = false;
+            completed?.Invoke(true);
+        }
+
+        private bool ApplyEyeCareResponse(EyeCareResponse response, bool restAcknowledged = false)
+        {
+            if (restAcknowledged)
+            {
+                _eyeCareState.RestUntilUtc = null;
+                _eyeCareState.RestPendingConfirmation = false;
+            }
+            var pending = _sessionStore.LoadAll(_accountKey, out _localWarning)
+                .Where(record => record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null &&
+                    record.SyncStatus != "Uploaded" && !_expiredUploads.Contains(record.SessionId))
+                .ToArray();
+            EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
+                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc, response.IsRestRequired,
+                response.TrainingEligibleAfterUtc, response.ServerTimeUtc, _clock.UtcNow, pending.Length > 0);
+            foreach (var record in pending)
+                EyeCareRules.RecordSession(_eyeCareState, record.SessionId, record.Submission.ActiveDurationMs, record.Submission.EndedAtUtc);
             try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }
             catch (Exception exception)
             {
                 _localWarning = "无法在本地保存护眼状态：" + exception.Message;
-                completed?.Invoke(false);
-                yield break;
+                return false;
             }
             UpdateEyeCareRestState();
-            if (_eyeCareState.PendingClosedDurationMilliseconds == 0) _eyeCareSyncRequired = false;
-            completed?.Invoke(true);
+            return true;
         }
 
         private void UpdateEyeCareRestState()
@@ -93,14 +104,21 @@ namespace EsportsTraining.Client.Core
                     if (group != null) SetGroupVisible(group, false);
                 SetGroupVisible(_eyeCareGroup, true);
             }
-            var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
-            _continueRestButton.interactable = !_eyeCareRestRequired;
-            if (_againButton != null) _againButton.interactable = !_eyeCareRestRequired;
-            _eyeCareCountdown.text = string.Format("{0:00}:{1:00}", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
+            var remaining = _eyeCareState.RestUntilUtc.HasValue
+                ? _eyeCareState.RestUntilUtc.Value - _clock.UtcNow
+                : TimeSpan.Zero;
+            _continueRestButton.interactable = IsRestTimeElapsed() && !_eyeCareConfirmingRest;
+            if (_againButton != null) _againButton.interactable = false;
+            _eyeCareCountdown.text = FormatEyeCareCountdown(remaining);
             _eyeCareStatus.text = "把视线移开屏幕，看看远处。";
-            _eyeCareAvailabilityNote.text = _eyeCareReturnPage == AppPage.Result
-                ? "本次结果已保留。完成休息后，可以开始下一次训练。"
-                : "完成休息后，可以开始下一次训练。";
+            var availabilityNote = remaining > TimeSpan.Zero
+                ? (_eyeCareReturnPage == AppPage.Result
+                    ? "本次结果已保留。完成休息后，可以开始下一次训练。"
+                    : "完成休息后，可以开始下一次训练。")
+                : "休息时间已满。点击“休息结束后继续”确认后即可开始训练。";
+            _eyeCareAvailabilityNote.text = string.IsNullOrEmpty(_eyeCareRestActionError)
+                ? availabilityNote
+                : _eyeCareRestActionError;
             if (_eyeCareResultBanner != null)
                 _eyeCareResultBanner.text = "护眼休息：" + _eyeCareCountdown.text + " — 可以查看本次成绩；休息结束前无法开始其他训练。";
         }
@@ -110,26 +128,16 @@ namespace EsportsTraining.Client.Core
             if (_eyeCareState == null) return;
             if (_eyeCareRestRequired)
             {
-                if (_eyeCareState.RestUntilUtc.HasValue && _eyeCareState.RestUntilUtc.Value <= _clock.UtcNow)
+                var remaining = _eyeCareState.RestUntilUtc.HasValue
+                    ? _eyeCareState.RestUntilUtc.Value - _clock.UtcNow
+                    : TimeSpan.Zero;
+                _eyeCareCountdown.text = FormatEyeCareCountdown(remaining);
+                _continueRestButton.interactable = IsRestTimeElapsed() && !_eyeCareConfirmingRest;
+                if (_againButton != null) _againButton.interactable = false;
+                if (_eyeCareResultVisibleDuringRest && _flow.CurrentPage == AppPage.Result)
                 {
-                    _eyeCareState.RestUntilUtc = null;
-                    _eyeCareState.AccumulatedTrainingMilliseconds = 0;
-                    _eyeCareRestRequired = false;
-                    _developerEyeCareRestPreview = false;
-                    SetEyeCareResultButtonAvailability(_eyeCareReturnPage == AppPage.Result);
-                    _continueRestButton.interactable = true;
-                    if (_againButton != null) _againButton.interactable = true;
-                    _eyeCareResultVisibleDuringRest = false;
-                    if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
-                    if (!string.IsNullOrEmpty(_accountKey)) _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
-                    UpdateEyeCareRestState();
-                }
-                else if (_eyeCareResultVisibleDuringRest && _flow.CurrentPage == AppPage.Result)
-                {
-                    var remaining = _eyeCareState.RestUntilUtc.Value - _clock.UtcNow;
-                    _eyeCareCountdown.text = string.Format("剩余 {0:00}:{1:00}", Math.Max(0, (int)remaining.TotalMinutes), Math.Max(0, remaining.Seconds));
                     if (_eyeCareResultBanner != null)
-                        _eyeCareResultBanner.text = "护眼休息：" + _eyeCareCountdown.text + " — 可以查看本次成绩；休息结束前无法开始其他训练。";
+                        _eyeCareResultBanner.text = "护眼休息：" + _eyeCareCountdown.text + " — 可以查看本次成绩；确认后才能开始其他训练。";
                 }
                 else ShowEyeCareRest();
             }
@@ -164,18 +172,79 @@ namespace EsportsTraining.Client.Core
             }
         }
 
+        private bool IsRestTimeElapsed() => _eyeCareState != null &&
+            (!_eyeCareState.RestUntilUtc.HasValue || _eyeCareState.RestUntilUtc.Value <= _clock.UtcNow);
+
+        private static string FormatEyeCareCountdown(TimeSpan remaining)
+        {
+            var seconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+            return string.Format("{0:00}:{1:00}", seconds / 60, seconds % 60);
+        }
+
         private void ConfirmEyeCareRest()
         {
             UpdateEyeCareWorkflow();
-            if (_eyeCareRestRequired) return;
-            StartCoroutine(SynchronizeEyeCare(0, success =>
+            if (!_eyeCareRestRequired || !IsRestTimeElapsed() || _eyeCareConfirmingRest) return;
+            _eyeCareConfirmingRest = true;
+            _eyeCareRestActionError = null;
+            _continueRestButton.interactable = false;
+            StartCoroutine(ConfirmEyeCareRestRoutine());
+        }
+
+        private IEnumerator ConfirmEyeCareRestRoutine()
+        {
+            while (_uploadBusy) yield return null;
+            var pending = _sessionStore.LoadAll(_accountKey, out _localWarning)
+                .Where(record => record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null &&
+                    record.SyncStatus != "Uploaded" && !_expiredUploads.Contains(record.SessionId))
+                .ToArray();
+            foreach (var record in pending)
             {
-                if (!success) return;
-                if (_eyeCareRestRequired) return;
-                _eyeCareResultVisibleDuringRest = false;
-                if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
-                ShowEyeCareReturnPage();
-            }));
+                yield return UploadRecordCore(record, null);
+                if (record.SyncStatus != "Uploaded" && !_expiredUploads.Contains(record.SessionId))
+                {
+                    _eyeCareConfirmingRest = false;
+                    _continueRestButton.interactable = IsRestTimeElapsed();
+                    _eyeCareRestActionError = "训练结果尚未同步，护眼状态仍受保护。请检查连接后重试上传。";
+                    yield break;
+                }
+            }
+
+            if (!_eyeCareRestRequired)
+            {
+                _eyeCareConfirmingRest = false;
+                yield break;
+            }
+            if (!IsRestTimeElapsed())
+            {
+                _eyeCareConfirmingRest = false;
+                _continueRestButton.interactable = false;
+                _eyeCareRestActionError = "同步后服务端重新计算了休息截止时间，请等待倒计时结束。";
+                yield break;
+            }
+
+            EyeCareResponse response = null;
+            ApiError error = null;
+            yield return _api.CompleteEyeCareRest(value => response = value, value => error = value);
+            if (error != null || response == null)
+            {
+                _eyeCareConfirmingRest = false;
+                _continueRestButton.interactable = IsRestTimeElapsed();
+                _eyeCareRestActionError = "确认休息失败，请检查连接后重试。 " + (error == null ? string.Empty : Describe(error));
+                yield break;
+            }
+            if (!ApplyEyeCareResponse(response, restAcknowledged: true))
+            {
+                _eyeCareConfirmingRest = false;
+                _continueRestButton.interactable = true;
+                _eyeCareRestActionError = "服务器已确认休息，但本地状态保存失败；请重试以同步状态。";
+                yield break;
+            }
+            _eyeCareConfirmingRest = false;
+            _developerEyeCareRestPreview = false;
+            _eyeCareRestActionError = null;
+            _eyeCareResultVisibleDuringRest = false;
+            if (_eyeCareResultBanner != null) _eyeCareResultBanner.text = string.Empty;
         }
 
         private void SetEyeCareInterval(int intervalMinutes)
@@ -222,7 +291,7 @@ namespace EsportsTraining.Client.Core
                     var pending = _sessionStore.LoadAll(_accountKey, out _localWarning).Any(record =>
                         record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded");
                     EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
-                        response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
+                        response.AccumulatedTrainingMilliseconds, response.RestUntilUtc, response.IsRestRequired,
                         response.TrainingEligibleAfterUtc, response.ServerTimeUtc, _clock.UtcNow, pending);
                     _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState);
                     RefreshEyeCareSettingsView();
@@ -299,7 +368,7 @@ namespace EsportsTraining.Client.Core
             var pending = _sessionStore.LoadAll(_accountKey, out _localWarning).Any(record =>
                 record.ApiBaseUrl == _settings.ApiBaseUrl && record.Submission != null && record.SyncStatus != "Uploaded");
             EyeCareRules.MergeServerState(_eyeCareState, response.IntervalMinutes,
-                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc,
+                response.AccumulatedTrainingMilliseconds, response.RestUntilUtc, response.IsRestRequired,
                 response.TrainingEligibleAfterUtc, response.ServerTimeUtc, _clock.UtcNow, pending);
             _eyeCareSyncRequired = false;
             try { _eyeCareStore.Save(_accountKey, _settings.ApiBaseUrl, _eyeCareState); }

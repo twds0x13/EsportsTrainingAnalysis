@@ -84,7 +84,7 @@ public sealed class TrainingController : ControllerBase
                 {
                     Status = StatusCodes.Status409Conflict,
                     Title = "Eye-care rest is in progress.",
-                    Detail = "A new training session cannot be started until the required rest period has elapsed."
+                    Detail = "A new training session cannot be started until the required rest period has elapsed and is confirmed."
                 };
                 problem.Extensions["code"] = "EyeCareRestInProgress";
                 return Conflict(problem);

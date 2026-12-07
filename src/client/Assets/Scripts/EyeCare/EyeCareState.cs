@@ -10,12 +10,13 @@ namespace EsportsTraining.Client.EyeCare
         [JsonProperty("intervalMinutes")] public int IntervalMinutes { get; set; } = EyeCareRules.DefaultIntervalMinutes;
         [JsonProperty("accumulatedTrainingMilliseconds")] public long AccumulatedTrainingMilliseconds { get; set; }
         [JsonProperty("restUntilUtc")] public DateTimeOffset? RestUntilUtc { get; set; }
+        [JsonProperty("restPendingConfirmation")] public bool RestPendingConfirmation { get; set; }
         [JsonProperty("trainingEligibleAfterUtc")] public DateTimeOffset? TrainingEligibleAfterUtc { get; set; }
         [JsonProperty("pendingClosedDurationMilliseconds")] public long PendingClosedDurationMilliseconds { get; set; }
         [JsonProperty("lastApplicationClosedAtUtc")] public DateTimeOffset? LastApplicationClosedAtUtc { get; set; }
         [JsonProperty("appliedSessionIds")] public List<Guid> AppliedSessionIds { get; set; } = new List<Guid>();
 
-        public bool IsRestRequired(DateTimeOffset nowUtc) => RestUntilUtc.HasValue && RestUntilUtc.Value > nowUtc;
+        public bool IsRestRequired(DateTimeOffset nowUtc) => RestPendingConfirmation || (RestUntilUtc.HasValue && RestUntilUtc.Value > nowUtc);
 
         public void Validate()
         {
@@ -53,6 +54,7 @@ namespace EsportsTraining.Client.EyeCare
             {
                 state.AccumulatedTrainingMilliseconds = 0;
                 state.RestUntilUtc = endedAtUtc.AddMinutes(RequiredRestMinutes);
+                state.RestPendingConfirmation = true;
                 return true;
             }
             return false;
@@ -74,8 +76,9 @@ namespace EsportsTraining.Client.EyeCare
                 state.TrainingEligibleAfterUtc = nowUtc.ToUniversalTime();
                 state.AccumulatedTrainingMilliseconds = 0;
                 state.RestUntilUtc = null;
+                state.RestPendingConfirmation = false;
             }
-            else if (state.RestUntilUtc.HasValue && state.RestUntilUtc.Value <= nowUtc)
+            else if (!state.RestPendingConfirmation && state.RestUntilUtc.HasValue && state.RestUntilUtc.Value <= nowUtc)
             {
                 state.RestUntilUtc = null;
                 state.AccumulatedTrainingMilliseconds = 0;
@@ -94,6 +97,7 @@ namespace EsportsTraining.Client.EyeCare
             int intervalMinutes,
             long accumulatedTrainingMilliseconds,
             DateTimeOffset? restUntilUtc,
+            bool serverRestRequired,
             DateTimeOffset? trainingEligibleAfterUtc,
             DateTimeOffset serverTimeUtc,
             DateTimeOffset localNowUtc,
@@ -107,18 +111,24 @@ namespace EsportsTraining.Client.EyeCare
             local.IntervalMinutes = intervalMinutes;
             local.TrainingEligibleAfterUtc = trainingEligibleAfterUtc;
             var remaining = restUntilUtc.HasValue ? restUntilUtc.Value - serverTimeUtc : TimeSpan.Zero;
-            if (remaining > TimeSpan.Zero)
+            var serverHasRest = restUntilUtc.HasValue && (serverRestRequired || remaining > TimeSpan.Zero);
+            if (serverHasRest)
             {
                 local.RestUntilUtc = localNowUtc.Add(remaining);
+                local.RestPendingConfirmation = true;
                 local.AccumulatedTrainingMilliseconds = 0;
             }
-            else if (local.IsRestRequired(localNowUtc))
+            else if (hasPendingLocalSessions &&
+                     (local.RestPendingConfirmation || (local.RestUntilUtc.HasValue && local.RestUntilUtc.Value > localNowUtc)))
             {
-                // An offline result may have started a local rest that the server has not received yet.
+                // A locally computed rest remains blocking until its pending result reaches the server.
+                local.RestPendingConfirmation = true;
+                local.AccumulatedTrainingMilliseconds = 0;
             }
             else
             {
                 local.RestUntilUtc = null;
+                local.RestPendingConfirmation = false;
                 if (!hasPendingLocalSessions) local.AccumulatedTrainingMilliseconds = accumulatedTrainingMilliseconds;
             }
             if (!hasPendingLocalSessions) local.AppliedSessionIds.Clear();

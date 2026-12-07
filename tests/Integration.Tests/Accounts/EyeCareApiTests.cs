@@ -18,7 +18,7 @@ namespace EsportsTraining.Integration.Tests.Accounts;
 public sealed class EyeCareApiTests
 {
     [Fact]
-    public async Task Interval_updates_are_rejected_during_rest_and_resume_after_server_deadline()
+    public async Task Rest_must_be_confirmed_after_deadline_before_settings_are_unlocked()
     {
         await using var database = await PostgreSqlTestDatabase.CreateAsync();
         var accounts = new PostgreSqlAccountRepository(database.DataSource);
@@ -65,6 +65,11 @@ public sealed class EyeCareApiTests
         var problem = Assert.IsType<ProblemDetails>(blocked.Value);
         Assert.Equal("EyeCareRestInProgress", problem.Extensions["code"]);
 
+        var premature = Assert.IsAssignableFrom<ObjectResult>((await controller.CompleteRest(
+            TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(StatusCodes.Status409Conflict, premature.StatusCode);
+        Assert.Equal("EyeCareRestNotElapsed", Assert.IsType<ProblemDetails>(premature.Value).Extensions["code"]);
+
         await using (var expire = database.DataSource.CreateCommand("""
             UPDATE account_eye_care_state SET rest_until_utc = clock_timestamp() - interval '1 second'
             WHERE account_id = @account;
@@ -74,6 +79,25 @@ public sealed class EyeCareApiTests
             await expire.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
         }
 
+        var afterDeadline = Assert.IsType<EyeCareResponse>(Assert.IsType<OkObjectResult>(
+            (await controller.Get(TestContext.Current.CancellationToken)).Result).Value);
+        Assert.True(afterDeadline.IsRestRequired);
+        Assert.True(afterDeadline.RestUntilUtc.GetValueOrDefault() < afterDeadline.ServerTimeUtc);
+        var stillBlocked = Assert.IsAssignableFrom<ObjectResult>((await controller.UpdateSettings(
+            new UpdateEyeCareSettingsRequest(60), TestContext.Current.CancellationToken)).Result);
+        Assert.Equal(StatusCodes.Status409Conflict, stillBlocked.StatusCode);
+
+        var confirmed = Assert.IsType<EyeCareResponse>(Assert.IsType<OkObjectResult>(
+            (await controller.CompleteRest(TestContext.Current.CancellationToken)).Result).Value);
+        Assert.False(confirmed.IsRestRequired);
+        Assert.Null(confirmed.RestUntilUtc);
+        Assert.Equal(0, confirmed.AccumulatedTrainingMilliseconds);
+        Assert.True(confirmed.TrainingEligibleAfterUtc.GetValueOrDefault() > afterDeadline.RestUntilUtc.GetValueOrDefault());
+
+        var repeated = Assert.IsType<EyeCareResponse>(Assert.IsType<OkObjectResult>(
+            (await controller.CompleteRest(TestContext.Current.CancellationToken)).Result).Value);
+        Assert.False(repeated.IsRestRequired, "Completion retries are idempotent.");
+
         var resumed = Assert.IsType<EyeCareResponse>(Assert.IsType<OkObjectResult>(
             (await controller.UpdateSettings(new UpdateEyeCareSettingsRequest(60), TestContext.Current.CancellationToken)).Result).Value);
         Assert.Equal(60, resumed.IntervalMinutes);
@@ -82,7 +106,7 @@ public sealed class EyeCareApiTests
     }
 
     [Fact]
-    public async Task Training_controller_returns_conflict_when_server_eye_care_rest_is_active()
+    public async Task Training_remains_blocked_after_deadline_until_rest_is_confirmed()
     {
         await using var database = await PostgreSqlTestDatabase.CreateAsync();
         var accounts = new PostgreSqlAccountRepository(database.DataSource);
@@ -109,19 +133,37 @@ public sealed class EyeCareApiTests
         };
         var sessions = new PostgreSqlTrainingSessionRepository(database.DataSource);
         var current = new CurrentAccount(new HttpContextAccessor { HttpContext = context }, accounts);
+        var eyeCare = new EyeCareService(new PostgreSqlEyeCareRepository(database.DataSource));
         var controller = new TrainingController(
             new TrainingSessionService(new EmptyConfigurationCatalog(), sessions, TimeProvider.System),
-            sessions,
-            current,
-            new EyeCareService(new PostgreSqlEyeCareRepository(database.DataSource)))
+            sessions, current, eyeCare)
         { ControllerContext = new ControllerContext { HttpContext = context } };
+        var request = new CreateSessionRequest(Guid.NewGuid(), "FixedTarget", "TargetCount", 20, null, null);
 
-        var result = Assert.IsType<ConflictObjectResult>(await controller.CreateSession(
-            new CreateSessionRequest(Guid.NewGuid(), "FixedTarget", "TargetCount", 20, null, null),
-            TestContext.Current.CancellationToken));
-        var problem = Assert.IsType<ProblemDetails>(result.Value);
-        Assert.Equal("EyeCareRestInProgress", problem.Extensions["code"]);
+        var result = Assert.IsType<ConflictObjectResult>(await controller.CreateSession(request, TestContext.Current.CancellationToken));
+        Assert.Equal("EyeCareRestInProgress", Assert.IsType<ProblemDetails>(result.Value).Extensions["code"]);
+
+        await using (var expire = database.DataSource.CreateCommand("""
+            UPDATE account_eye_care_state SET rest_until_utc = clock_timestamp() - interval '1 second'
+            WHERE account_id = @account;
+            """))
+        {
+            expire.Parameters.AddWithValue("account", account.AccountId);
+            await expire.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        var beforeConfirmation = Assert.IsType<ConflictObjectResult>(await controller.CreateSession(request, TestContext.Current.CancellationToken));
+        Assert.Equal("EyeCareRestInProgress", Assert.IsType<ProblemDetails>(beforeConfirmation.Value).Extensions["code"]);
         Assert.Equal(0, await database.CountAsync("training_sessions"));
+
+        var eyeCareController = new EyeCareController(current, eyeCare)
+        { ControllerContext = new ControllerContext { HttpContext = context } };
+        var completed = Assert.IsType<OkObjectResult>((await eyeCareController.CompleteRest(TestContext.Current.CancellationToken)).Result);
+        Assert.False(Assert.IsType<EyeCareResponse>(completed.Value).IsRestRequired);
+
+        var afterConfirmation = await controller.CreateSession(request, TestContext.Current.CancellationToken);
+        Assert.IsType<CreatedAtActionResult>(afterConfirmation);
+        Assert.Equal(1, await database.CountAsync("training_sessions"));
     }
 
     [Theory]
