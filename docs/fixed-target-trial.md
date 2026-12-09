@@ -55,4 +55,4 @@
 - 服务端 Release 全量构建通过，0 警告、0 错误；领域、MVC 请求校验与 PostgreSQL 集成测试 126/126，无跳过。
 - Unity 2022.3.62f3 EditMode 15/15；PlayMode 2/2，包含实际 HTTP、鼠标状态事件、计数结束、暂停无效、自定义/断网本地资格、失败上传重试、历史/榜单及完整 60 秒倒计时。
 - 试玩界面已用原生渲染截图检查；Windows Development 独立程序构建通过。菜单 `Tools > Esports Training > Build Windows Trial` 可重新构建至仓库 `.artifacts/windows-trial/`，应保留 EXE 同目录的全部文件。
-- Linux 构建模块未安装，Linux 实机验证未执行。
+- 2026-12-06：已安装 Unity 2022.3.62f3 Linux Build Support（Mono），Linux x86_64 Development Build 成功；WSL2/原生 Linux 运行验证仍未执行。

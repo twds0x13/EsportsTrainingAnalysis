@@ -145,9 +145,9 @@
 
 - 记录直接依赖的许可证与分发要求。
 - 正式身份提供方选择及发行配置、正式令牌安全存储；当前 Keycloak 本地认证采用 loopback PKCE，开发环境环境变量 token 入口仍保留。
-- 固定靶训练空间单位、鼠标灵敏度、目标尺寸、区域、速度及采样参数。
+- 试玩初版训练参数可根据反馈微调；通过发布新配置版本保留历史成绩的参数含义。
 - 文件 schema 升级及应用异常退出后的恢复策略。
-- Linux 实机的输入、浏览器回调和独立程序构建验证（Windows 本地闭环已验证）。
+- Linux 客户端原生运行验收：输入、浏览器回调、HTTPS 证书和本地持久化（Linux x86_64 Development Build 已生成；WSL2/原生 Linux 运行尚未验证）。
 
 客户端第一批代码级验收已完成。Unity 2022.3.62f3 完成导入/编译；EditMode 7 项与 PlayMode 启动交互冒烟 1 项均通过。接下来进入固定靶纵向链路；其正式配置和真实上传联调依赖训练参数与身份提供方决定。
 
@@ -173,7 +173,7 @@
 
 - 分支为 `dev`，相对 `origin/dev` 超前 7 个提交。当前 HEAD 为 `f8becfe feat(client): add networking and local session foundations`；本轮场景、代码和文档改动尚未暂存或提交。
 - 本轮改动涉及本文件、`client-default-decisions.md`、客户端 README、Startup 场景/重建工具、API 客户端、本地 session 存储、连接日志、启动/页面/时间/设置模块及 EditMode/PlayMode 测试；旧 `ConnectionStatusPanel` 已删除。下一个会话应保留这些工作区改动，不要重置或覆盖。
-- 最近检查时 PostgreSQL 18 容器健康，API 容器未运行，`localhost:5080` 无监听。标准训练配置目录为空，且配置查询端点要求有效 JWT；真实 HTTP、TLS、401 和配置响应尚未与运行中的 API 联调。
+- 最近检查时 PostgreSQL 18 容器健康，API 容器未运行，`localhost:5080` 无监听。标准训练配置目录现在包含六套试玩初版配置；该条记录属于 2026-11-30 的历史状态，当前 API 的真实 HTTP、TLS、401 和配置响应联调已完成。
 - 启动新版 API 会应用数据库 migration。若已有 session，启动前按 `deploy/README.md` 核对 `LEGACY_IDENTITY_ISSUER`；保留 PostgreSQL volume，不使用 `down -v`。
 
 ### 后续入口

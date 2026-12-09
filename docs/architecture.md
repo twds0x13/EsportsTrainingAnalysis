@@ -16,7 +16,7 @@
 - `src/server/Domain/`：核心领域实体、规则和值对象。
 - `src/server/Infrastructure/`：数据库、认证、网络及配置适配。
 - `src/shared/Contracts/`：预留给兼容 Unity 的跨端契约；目前尚无共享 C# 契约实现。现有服务端请求/响应 DTO 位于 API 工程。
-- `tests/`：当前包含服务端单元测试和 PostgreSQL 集成测试；客户端测试尚未建立。
+- `tests/` 与 `src/client/Assets/Tests/`：包含服务端单元测试、PostgreSQL 集成测试，以及 Unity EditMode/PlayMode 测试。
 - `deploy/`：本地开发与部署配置。
 - `tools/`：项目开发辅助工具。
 
@@ -38,7 +38,7 @@
 - Unity 工程已使用 `2022.3.62f3` 初始化。后续打开和修改客户端时使用该版本；升级版本应同步更新 `ProjectSettings/ProjectVersion.txt` 并验证项目。
 - 服务端以 .NET 10 LTS 为目标，数据库采用 PostgreSQL 18；部署和开发环境持续采用对应主版本的受支持补丁。
 - 服务端使用 Npgsql 参数化 SQL 与版本化 SQL migrations，不引入 ORM；本地使用 Docker Compose，公共 CI 在 Linux 上执行 HTTPS/PostgreSQL 验证。
-- 服务端领域单元测试与 PostgreSQL 集成测试纳入公共验证工作流；Unity 客户端测试工程仍待建立。
+- 服务端领域单元测试、PostgreSQL 集成测试和 Unity 客户端 EditMode/PlayMode 测试均纳入公共验证工作流。
 
 ## 当前数据与接口
 

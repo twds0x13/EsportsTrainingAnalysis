@@ -4,7 +4,8 @@ param(
     [string]$AdminUser = 'admin',
     [string]$AdminPassword = 'admin',
     [string]$DevelopmentUser = 'student',
-    [string]$DevelopmentPassword = 'student-local-only-change-me'
+    [string]$DevelopmentPassword = 'student-local-only-change-me',
+    [switch]$LocaleOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,6 +45,12 @@ for ($attempt = 1; $attempt -le 60; $attempt++) {
 
 docker exec $ContainerName sh -c 'keytool -importcert -noprompt -alias esports-local-root -file /https/local-root-ca.crt -keystore /tmp/local-root-ca.p12 -storetype PKCS12 -storepass changeit >/dev/null 2>&1 || true'
 Invoke-KeycloakAdmin @('config', 'credentials', '--server', 'https://127.0.0.1:8443', '--realm', 'master', '--user', $AdminUser, '--password', $AdminPassword) | Out-Null
+if ($LocaleOnly) {
+    try { Invoke-KeycloakAdmin @('get', "realms/$Realm") | Out-Null } catch { throw "Keycloak realm '$Realm' does not exist." }
+    Invoke-KeycloakAdmin @('update', "realms/$Realm", '-s', 'internationalizationEnabled=true', '-s', 'supportedLocales=["zh-CN"]', '-s', 'defaultLocale=zh-CN') | Out-Null
+    Write-Host "Keycloak realm '$Realm' now defaults to Simplified Chinese (zh-CN)."
+    return
+}
 
 $realmExists = $true
 try { Invoke-KeycloakAdmin @('get', "realms/$Realm") | Out-Null } catch { $realmExists = $false }
@@ -51,7 +58,7 @@ if (-not $realmExists) {
     Invoke-KeycloakAdmin @('create', 'realms', '-s', "realm=$Realm", '-s', 'enabled=true', '-s', 'registrationAllowed=true', '-s', 'loginWithEmailAllowed=true') | Out-Null
 }
 
-Invoke-KeycloakAdmin @('update', "realms/$Realm", '-s', 'registrationAllowed=true') | Out-Null
+Invoke-KeycloakAdmin @('update', "realms/$Realm", '-s', 'registrationAllowed=true', '-s', 'internationalizationEnabled=true', '-s', 'supportedLocales=["zh-CN"]', '-s', 'defaultLocale=zh-CN') | Out-Null
 
 $clients = @(Get-KeycloakJson @('get', 'clients', '-r', $Realm, '-q', 'clientId=esports-training-client'))
 if ($clients.Count -eq 0) {

@@ -32,7 +32,7 @@ Unity 客户端 ── HTTPS ──> API: https://localhost:5080
 
 客户端现在支持两种联调入口：优先使用系统浏览器执行 Authorization Code + PKCE；也可以在启动 Unity 前通过 `ESPORTS_TRAINING_ACCESS_TOKEN` 注入静态开发 token。两种方式都不会在 Unity 中收集或保存用户密码。
 
-训练配置卡片提供 `Create account` 和 `Sign in with Keycloak` 两个入口。没有账号时先点击 `Create account`，客户端在授权请求中携带 `prompt=create`，由系统浏览器打开 Keycloak 注册页。注册完成后通过同一 loopback 回调与 PKCE token 交换自动登录，客户端随后刷新训练配置。用户名、邮箱和密码由 Keycloak 页面收集；客户端只在内存保存 access token。
+训练配置卡片提供“创建账号”和“使用 Keycloak 登录”两个入口。没有账号时先点击 `Create account`，客户端在授权请求中携带 `prompt=create`，由系统浏览器打开 Keycloak 注册页。注册完成后通过同一 loopback 回调与 PKCE token 交换自动登录，客户端随后刷新训练配置。用户名、邮箱和密码由 Keycloak 页面收集；客户端只在内存保存 access token。
 
 登录或注册正在进行时，两个认证按钮暂时禁用；成功或失败后恢复。若关闭浏览器而未完成流程，当前仍需重新进入 Play Mode 或重启客户端后重试。
 
@@ -66,7 +66,7 @@ Keycloak 管理界面地址为 `https://127.0.0.1:8443`。默认开发管理员�
 .\tools\setup-keycloak.ps1
 ```
 
-脚本默认使用 `deploy-keycloak-1` 容器名、`esports` realm、`esports-training-client` client 和 `student` 开发用户，并为新建及已存在的 realm 开启自助注册。已有环境执行该脚本后即可使用客户端注册按钮。可通过脚本参数覆盖开发用户和密码。
+脚本默认使用 `deploy-keycloak-1` 容器名、`esports` realm、`esports-training-client` client 和 `student` 开发用户，并为新建及已存在的 realm 开启自助注册、启用简体中文（`zh-CN`）并将其设为默认语言。已存在的 realm 可运行 `.\tools\setup-keycloak.ps1 -LocaleOnly` 仅更新登录语言，不重设开发用户密码或修改 client。完整初始化仍可通过脚本参数覆盖开发用户和密码。
 
 查看容器状态和日志：
 

@@ -51,14 +51,15 @@ Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立
 
 训练规则和指标计算应保持可独立测试，避免与特定场景或 UI 紧密耦合。
 
-## Windows 试用版
+## 桌面试用构建
 
-Unity Editor 菜单提供三种入口：
+Unity Editor 菜单可生成 Windows 和 Linux Development Build：
 
-- `Tools > Esports Training > Build Windows Trial`：只生成 Windows Development Build，不更新 Docker 服务端。
+- `Tools > Esports Training > Build Windows Trial`：生成 Windows Development Build，不更新 Docker 服务端。
+- `Tools > Esports Training > Build Linux Trial`：生成 Linux x86_64 Development Build，不更新 Docker 服务端；完整目录位于仓库根目录 `.artifacts/linux-trial/`。
 - `Tools > Esports Training > Refresh Docker Server`：执行 `docker compose --env-file .env -f deploy/compose.yaml up --build --detach api`，并等待 `https://localhost:5080/health/ready` 成功。
 - `Tools > Esports Training > Build Windows Trial (Refresh Server First)`：先刷新并严格验证 HTTPS API 就绪，再调用现有 Windows 构建脚本；刷新或健康检查失败时不会开始客户端构建。
 
 开发者在仓库根目录 `.env` 显式设置 `EYECARE_TESTING_ENABLED=true` 并刷新本地 API 后，Editor/Development Build 的 Home 页会出现 1 秒护眼休息预览按钮。该按钮会重置当前开发账号的护眼累计状态；预览结束后应将开关恢复为 `false` 并刷新 API。细节与保护条件见[护眼与训练时长管理](../../docs/eye-care.md)。
 
-刷新操作会重建/重新创建 API 容器，可能短暂中断 API 请求；PostgreSQL 数据卷不会删除。需要 Docker CLI/Engine、仓库根目录的 `.env` 和已按部署文档信任的本地 HTTPS 根证书。构建输出位于仓库根目录 `.artifacts/windows-trial/`，分发时保留 EXE 同目录的完整文件集。
+刷新操作会重建/重新创建 API 容器，可能短暂中断 API 请求；PostgreSQL 数据卷不会删除。需要 Docker CLI/Engine、仓库根目录的 `.env` 和已按部署文档信任的本地 HTTPS 根证书。Windows 输出位于 `.artifacts/windows-trial/`，Linux 输出位于 `.artifacts/linux-trial/`。分发时分别保留完整输出目录，不要单独移动可执行文件。Linux 产物目前仅确认构建成功，尚未在 WSLg 或原生 Linux 环境运行验收。

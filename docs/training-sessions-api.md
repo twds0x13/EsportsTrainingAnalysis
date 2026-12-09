@@ -24,7 +24,7 @@ session 创建后处于 `InProgress`，提交结果后成为 `Completed`。未�
 
 ### `GET /api/v1/training-configs`
 
-返回全部已发布标准配置；可用 `exerciseType` 筛选。每项包含 `exerciseType`、`version`、`endConditionType`、`endConditionValue` 和 `snapshot`。当前配置目录为空时返回空数组。
+返回全部已发布标准配置；可用 `exerciseType` 筛选。每项包含 `exerciseType`、`version`、`endConditionType`、`endConditionValue` 和 `snapshot`。当前已发布六套试玩初版配置；若部署时配置目录为空，端点返回空数组。
 
 ### `POST /api/v1/sessions`
 
