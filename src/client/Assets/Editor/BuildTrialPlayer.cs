@@ -35,6 +35,7 @@ namespace EsportsTraining.Client.Editor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException(label + " player build failed: " + report.summary.result);
             Debug.Log(label + " player built: " + output);
+            Debug.Log("Build succeeded!");
         }
 
         [MenuItem("Tools/Esports Training/Build Linux Trial")]
@@ -53,6 +54,7 @@ namespace EsportsTraining.Client.Editor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException("Linux trial build failed: " + report.summary.result);
             Debug.Log("Linux trial player built: " + output);
+            Debug.Log("Build succeeded!");
         }
     }
 }
