@@ -6,7 +6,7 @@
     "node": ">=22.14.0"
   },
   "scripts": {
-    "check:release-config": "node --check release.config.cjs"
+    "check:release-config": "node --check release.config.cjs && node --check tools/release/plan-release.mjs"
   },
   "devDependencies": {
     "@semantic-release/commit-analyzer": "13.0.1",

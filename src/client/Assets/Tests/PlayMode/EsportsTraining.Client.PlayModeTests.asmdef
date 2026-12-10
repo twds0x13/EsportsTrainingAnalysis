@@ -1,0 +1,15 @@
+{
+  "name": "EsportsTraining.Client.PlayModeTests",
+  "rootNamespace": "EsportsTraining.Client.Tests",
+  "references": ["EsportsTraining.Client", "Unity.InputSystem", "UnityEngine.UI"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "noEngineReferences": false
+}

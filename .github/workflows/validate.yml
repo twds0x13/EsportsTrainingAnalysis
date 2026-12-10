@@ -1,0 +1,193 @@
+name: Reusable validation
+
+on:
+  workflow_call:
+    secrets:
+      UNITY_LICENSE:
+        required: false
+      UNITY_EMAIL:
+        required: false
+      UNITY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify release configuration and server
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: esports_training_ci
+          POSTGRES_USER: esports_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U esports_ci -d esports_training_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check release configuration syntax
+        run: npm run check:release-config
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore locked server dependencies
+        run: dotnet restore src/server/EsportsTraining.sln --locked-mode
+
+      - name: Build server solution
+        run: dotnet build src/server/EsportsTraining.sln --configuration Release --no-restore
+
+      - name: Run server and PostgreSQL integration tests
+        env:
+          ConnectionStrings__PostgreSQL: Host=127.0.0.1;Port=5432;Database=esports_training_ci;Username=esports_ci;Password=ci-only-password
+        run: dotnet test src/server/EsportsTraining.sln --configuration Release --no-build --no-restore
+
+      - name: Create ephemeral HTTPS certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert_dir="$RUNNER_TEMP/https"
+          mkdir -p "$cert_dir"
+          cert_password="$(openssl rand -hex 24)"
+          openssl req -x509 -nodes -newkey rsa:2048 \
+            -keyout "$cert_dir/localhost.key" \
+            -out "$cert_dir/localhost.crt" \
+            -days 1 \
+            -subj "/CN=localhost" \
+            -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+          openssl pkcs12 -export \
+            -out "$cert_dir/localhost.pfx" \
+            -inkey "$cert_dir/localhost.key" \
+            -in "$cert_dir/localhost.crt" \
+            -passout "pass:$cert_password"
+          echo "HTTPS_CERT_PASSWORD=$cert_password" >> "$GITHUB_ENV"
+          echo "HTTPS_CERT_DIR=$cert_dir" >> "$GITHUB_ENV"
+
+      - name: Build server Docker image
+        run: docker build --file deploy/Dockerfile --tag esports-training-api:ci .
+      - name: Start API over HTTPS and verify database readiness
+        shell: bash
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: https://127.0.0.1:5080
+          Authentication__Authority: https://identity.example.invalid
+          Authentication__Audience: esports-training-api
+          ASPNETCORE_Kestrel__Certificates__Default__Path: ${{ runner.temp }}/https/localhost.pfx
+          ConnectionStrings__PostgreSQL: Host=127.0.0.1;Port=5432;Database=esports_training_ci;Username=esports_ci;Password=ci-only-password
+        run: |
+          set -euo pipefail
+          export ASPNETCORE_Kestrel__Certificates__Default__Password="$HTTPS_CERT_PASSWORD"
+          dotnet run --project src/server/Api/EsportsTraining.Api.csproj \
+            --configuration Release --no-build --no-launch-profile \
+            > "$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true' EXIT
+
+          ready=false
+          for attempt in {1..20}; do
+            if curl --fail --silent --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+              https://127.0.0.1:5080/health/ready > /dev/null; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ready" != true ]; then
+            cat "$RUNNER_TEMP/api.log"
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/health/live
+          curl --fail --silent --show-error --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/health/ready
+
+          if ! curl --silent --output /dev/null --write-out '%{http_code}' \
+            --cacert "$HTTPS_CERT_DIR/localhost.crt" \
+            https://127.0.0.1:5080/api/v1/training-configs | grep -qx '401'; then
+            echo "The training API did not reject an unauthenticated request with HTTP 401." >&2
+            exit 1
+          fi
+
+          if curl --fail --silent --max-time 2 http://127.0.0.1:5080/health/live; then
+            echo "The API unexpectedly accepted plaintext HTTP." >&2
+            exit 1
+          fi
+
+          if ! grep -q 'Now listening on: https://127.0.0.1:5080' "$RUNNER_TEMP/api.log"; then
+            cat "$RUNNER_TEMP/api.log"
+            echo "The API did not start on the expected HTTPS endpoint." >&2
+            exit 1
+          fi
+
+  client-tests:
+    name: Unity client tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      checks: write
+    # Forked pull requests cannot access repository secrets. Keep server validation active,
+    # but skip the licensed Unity job for those PRs.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Verify Unity license secrets are configured
+        shell: bash
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for secret_name in UNITY_LICENSE UNITY_EMAIL UNITY_PASSWORD; do
+            if [[ -z "${!secret_name}" ]]; then
+              echo "Required repository secret $secret_name is not configured." >&2
+              exit 1
+            fi
+          done
+
+      - name: Run Unity EditMode and PlayMode tests
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: src/client
+          unityVersion: 2022.3.62f3
+          testMode: all
+          artifactsPath: artifacts/client-tests
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: Unity client tests
+
+      - name: Upload Unity test artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unity-client-test-results
+          path: artifacts/client-tests
+          if-no-files-found: ignore

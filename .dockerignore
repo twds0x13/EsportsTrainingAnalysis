@@ -1,0 +1,16 @@
+.git
+.github
+.vs
+.idea
+.vscode
+node_modules
+**/bin
+**/obj
+src/client/Library
+src/client/Temp
+src/client/Logs
+src/client/UserSettings
+src/client/**
+docs
+memory
+tools

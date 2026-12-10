@@ -1,0 +1,87 @@
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-https://localhost:8443}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "false"
+      KC_HTTPS_PORT: 8443
+      KC_HTTPS_KEY_STORE_FILE: /https/localhost.pfx
+      KC_HTTPS_KEY_STORE_PASSWORD: ${ASPNETCORE_HTTPS_CERT_PASSWORD:?Run tools/setup-local-https.ps1 first}
+      KC_HTTPS_KEY_STORE_TYPE: PKCS12
+    command: ["start-dev", "--http-enabled=false", "--https-port=8443"]
+    ports:
+      - "127.0.0.1:${KEYCLOAK_PORT:-8443}:8443"
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - type: bind
+        source: ../.local-certs/localhost.pfx
+        target: /https/localhost.pfx
+        read_only: true
+      - type: bind
+        source: ../.local-certs/local-root-ca.crt
+        target: /https/local-root-ca.crt
+        read_only: true
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-esports_training}
+      POSTGRES_USER: ${POSTGRES_USER:-esports_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /https/localhost.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${ASPNETCORE_HTTPS_CERT_PASSWORD:?Run tools/setup-local-https.ps1 first}
+      Authentication__Authority: ${AUTHORITY:-https://localhost:8443/realms/esports}
+      Authentication__MetadataAddress: ${OIDC_METADATA_ADDRESS:-https://host.docker.internal:8443/realms/esports/.well-known/openid-configuration}
+      Authentication__LegacyIssuer: ${LEGACY_IDENTITY_ISSUER:-}
+      Authentication__Audience: ${AUTH_AUDIENCE:-esports-training-api}
+      EyeCareTesting__Enabled: ${EYECARE_TESTING_ENABLED:-false}
+      EyeCareTesting__ApiBindAddress: ${API_BIND_ADDRESS:-127.0.0.1}
+      ConnectionStrings__PostgreSQL: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-esports_training};Username=${POSTGRES_USER:-esports_dev};Password=${POSTGRES_PASSWORD:-local-only-change-me}"
+    ports:
+      - "${API_BIND_ADDRESS:-127.0.0.1}:5080:8443"
+    volumes:
+      - type: bind
+        source: ../src/server/Api/TrainingConfigurations
+        target: /app/TrainingConfigurations
+        read_only: true
+      - type: bind
+        source: ../.local-certs/localhost.pfx
+        target: /https/localhost.pfx
+        read_only: true
+      - type: bind
+        source: ../.local-certs/local-root-ca.crt
+        target: /https/local-root-ca.crt
+        read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  keycloak-data:
+  postgres-data:
