@@ -22,10 +22,144 @@ jobs:
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
 
-  release:
-    name: Publish GitHub release
+  release-plan:
+    name: Determine semantic release version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      should_release: ${{ steps.plan.outputs.should_release }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check release configuration and planner syntax
+        run: npm run check:release-config
+
+      - name: Calculate the next release without publishing
+        id: plan
+        run: node tools/release/plan-release.mjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-windows-client:
+    name: Build release Windows client
+    if: needs.release-plan.outputs.should_release == 'true'
+    needs: release-plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build non-development Windows player
+        uses: game-ci/unity-builder@v6.0.0
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          cliVersion: v0.1.77
+          projectPath: src/client
+          unityVersion: auto
+          targetPlatform: StandaloneWindows64
+          buildMethod: EsportsTraining.Client.Editor.BuildTrialPlayer.WindowsRelease
+
+      - name: Package the complete player folder
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.release-plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          build_dir = Path(".artifacts/windows-release")
+          executable = build_dir / "EsportsTraining.exe"
+          if not executable.is_file():
+              raise SystemExit(f"Windows player executable was not created: {executable}")
+
+          output_dir = Path(".artifacts/release-assets")
+          output_dir.mkdir(parents=True, exist_ok=True)
+          archive = output_dir / f"EsportsTraining-{os.environ['RELEASE_VERSION']}-windows-x64.zip"
+          with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
+              for path in sorted(build_dir.rglob("*")):
+                  if path.is_file():
+                      bundle.write(path, path.relative_to(build_dir))
+          print(f"Packaged {archive}")
+          PY
+
+      - name: Upload Windows release asset
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-client-release
+          path: .artifacts/release-assets/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-server-image:
+    name: Build and publish server image
+    if: needs.release-plan.outputs.should_release == 'true'
+    needs: release-plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push versioned server image
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/twds0x13/esports-training-analysis-api:${{ needs.release-plan.outputs.version }}
+            ghcr.io/twds0x13/esports-training-analysis-api:v${{ needs.release-plan.outputs.version }}
+            ghcr.io/twds0x13/esports-training-analysis-api:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.release-plan.outputs.version }}
+
+  release:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-plan.outputs.should_release == 'true'
+    needs:
+      - validate
+      - release-plan
+      - build-windows-client
+      - publish-server-image
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -44,6 +178,12 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Download Windows release asset
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-client-release
+          path: artifacts/release-assets
 
       - name: Run semantic-release
         run: npx semantic-release

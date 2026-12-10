@@ -51,11 +51,12 @@ Play Mode 是 Unity 编辑器内运行当前场景的模式，不会生成独立
 
 训练规则和指标计算应保持可独立测试，避免与特定场景或 UI 紧密耦合。
 
-## 桌面试用构建
+## 桌面构建
 
 Unity Editor 菜单可生成 Windows 和 Linux Development Build：
 
 - `Tools > Esports Training > Build Windows Trial`：生成 Windows Development Build，不更新 Docker 服务端。
+- `Tools > Esports Training > Build Windows Release`：生成不包含 `DEVELOPMENT_BUILD` 符号的 Windows 正式播放器，CI 会将完整目录打包并附加到 GitHub Release。
 - `Tools > Esports Training > Build Linux Trial`：生成 Linux x86_64 Development Build，不更新 Docker 服务端；完整目录位于仓库根目录 `.artifacts/linux-trial/`。
 - `Tools > Esports Training > Refresh Docker Server`：执行 `docker compose --env-file .env -f deploy/compose.yaml up --build --detach api`，并等待 `https://localhost:5080/health/ready` 成功。
 - `Tools > Esports Training > Build Windows Trial (Refresh Server First)`：先刷新并严格验证 HTTPS API 就绪，再调用现有 Windows 构建脚本；刷新或健康检查失败时不会开始客户端构建。

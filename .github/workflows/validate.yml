@@ -83,6 +83,8 @@ jobs:
           echo "HTTPS_CERT_PASSWORD=$cert_password" >> "$GITHUB_ENV"
           echo "HTTPS_CERT_DIR=$cert_dir" >> "$GITHUB_ENV"
 
+      - name: Build server Docker image
+        run: docker build --file deploy/Dockerfile --tag esports-training-api:ci .
       - name: Start API over HTTPS and verify database readiness
         shell: bash
         env:
