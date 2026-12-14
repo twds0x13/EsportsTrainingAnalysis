@@ -97,7 +97,7 @@ jobs:
           if not executable.is_file():
               raise SystemExit(f"Windows player executable was not created: {executable}")
 
-          output_dir = Path(".artifacts/release-assets")
+          output_dir = Path("artifacts/release-assets")
           output_dir.mkdir(parents=True, exist_ok=True)
           archive = output_dir / f"EsportsTraining-{os.environ['RELEASE_VERSION']}-windows-x64.zip"
           with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:
@@ -111,7 +111,7 @@ jobs:
         uses: actions/upload-artifact@v7.0.2
         with:
           name: windows-client-release
-          path: .artifacts/release-assets/*.zip
+          path: artifacts/release-assets/*.zip
           if-no-files-found: error
           retention-days: 7
 
