@@ -63,7 +63,7 @@
 
 负责 API、登录、本地 session 文件、配置缓存和待上传队列。网络工作与训练执行解耦，训练中不等待服务器响应。
 
-启动入口负责创建及连接对象。沿用现有 `Core`、`Training`、`Session`、`Input`、`UI`、`Networking`、`Persistence`、`EyeCare` 目录，按实际依赖建立程序集边界。兼容 Unity 的跨端 DTO 放入 `src/shared/Contracts/`；当前 DTO 仍位于服务端，客户端接入时梳理共享方式，避免引用 ASP.NET 类型或复制服务端业务逻辑。
+启动入口负责创建及连接对象。现有实现位于 `Core`、`Training`、`Session`、`Networking`、`Persistence`、`EyeCare` 目录，按实际依赖建立程序集边界；界面与输入目前由 `Core` 和训练表现组件处理。当前服务端 DTO 位于 API 工程，客户端网络 DTO 位于 `Networking`；确有跨端共用实现时，再在 `src/shared/` 下建立兼容 Unity 的契约目录，避免引用 ASP.NET 类型或复制服务端业务逻辑。
 
 ## 5. 共用 session 流程
 

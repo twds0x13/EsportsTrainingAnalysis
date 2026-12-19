@@ -15,7 +15,7 @@
 - `src/server/Application/`：用户、训练 session、成绩、排行榜和标准配置用例。
 - `src/server/Domain/`：核心领域实体、规则和值对象。
 - `src/server/Infrastructure/`：数据库、认证、网络及配置适配。
-- `src/shared/Contracts/`：预留给兼容 Unity 的跨端契约；目前尚无共享 C# 契约实现。现有服务端请求/响应 DTO 位于 API 工程。
+- `src/shared/`：记录跨端契约边界；目前尚无共享 C# 契约实现，按实际需要建立实现目录。现有服务端请求/响应 DTO 位于 API 工程。
 - `tests/` 与 `src/client/Assets/Tests/`：包含服务端单元测试、PostgreSQL 集成测试，以及 Unity EditMode/PlayMode 测试。
 - `deploy/`：本地开发与部署配置。
 - `tools/`：项目开发辅助工具。

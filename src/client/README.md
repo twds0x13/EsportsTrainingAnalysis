@@ -27,13 +27,9 @@ Assets/
     Training/MovingTarget/
     Training/ReactionTarget/
     Session/
-    Input/
-    UI/
     Networking/
     Persistence/
     EyeCare/
-  Prefabs/
-  Materials/
   Tests/ (EditMode 与 PlayMode)
 Packages/
 ProjectSettings/
