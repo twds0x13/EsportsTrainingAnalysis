@@ -4,7 +4,7 @@
 
 客户端按常规桌面训练应用方案推进，未明确的实现细节采用以下默认值。当前直接依赖版本以 `src/client/Packages/manifest.json` 为准，实际解析版本以 `packages-lock.json` 为准：
 
-- HTTP 使用 Unity 内置 `UnityWebRequest`；当前启动层用受 MonoBehaviour 生命周期管理的协程执行请求，训练业务的可取消异步流程再使用已锁定的 UniTask `2.5.11`。
+- HTTP 使用 Unity 内置 `UnityWebRequest`；当前启动层用受 MonoBehaviour 生命周期管理的协程执行请求。
 - JSON 使用 Unity 官方 `com.unity.nuget.newtonsoft-json` `3.2.2`，同时用于 API DTO 和本地文件。
 - 训练规则保持普通 C#，MonoBehaviour 只负责场景表现和输入转发。
 - 页面路由表和弹窗栈由手写 `PageFlow` 管理；uGUI 负责显示和输入转发，页面控件与弹窗使用 LitMotion `2.0.2` 的可取消缓动。输入使用 Input System `1.14.2`；界面依赖 uGUI `1.0.0` 与 TextMeshPro `3.0.9`；测试使用 Unity Test Framework `1.1.33`。
