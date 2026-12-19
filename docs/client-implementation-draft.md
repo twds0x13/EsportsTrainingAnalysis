@@ -36,7 +36,7 @@
 
 | 能力 | 建议 | 用途与选型状态 |
 |---|---|---|
-| 异步流程 | UniTask | 登录、HTTP、准备倒计时、切换流程与取消；当前锁定 `2.5.11`。 |
+| 异步流程 | Unity 协程 | 当前网络和界面流程使用受 MonoBehaviour 生命周期管理的协程。 |
 | 动画 | LitMotion | 页面过渡、按钮、目标出现和命中反馈；已锁定 LitMotion `2.0.2`。 |
 | JSON | Unity Newtonsoft.Json 包 | API DTO、配置对象、本地结果及数值字典；当前锁定 `3.2.2`。 |
 | 输入 | Unity Input System | 鼠标视角、点击、暂停和 UI 操作；分别管理训练与菜单输入。工程已更新到 Input System `1.14.2`，具体输入动作仍待客户端输入层接入。 |
@@ -47,7 +47,7 @@
 
 本地存储第一版使用 JSON 文件和文件系统 API。等历史查询规模确实需要数据库时再考虑 SQLite 插件。当前不预设大型 UI 框架、DI 容器、全局事件总线或响应式框架。
 
-依赖来源与版本核对入口：UniTask 作者仓库 `Cysharp/UniTask`、LitMotion 作者仓库 `annulusgames/LitMotion`，以及 Unity Package Manager 中的 Input System、uGUI、TextMeshPro 和 Test Framework。当前已接入 `com.unity.nuget.newtonsoft-json` `3.2.2`、Input System `1.14.2`、UniTask `2.5.11`、LitMotion `2.0.2`、uGUI `1.0.0`、TextMeshPro `3.0.9` 和 Unity Test Framework `1.1.33`。锁文件当前解析出 Burst `1.8.21`、Collections `1.5.1`、Mathematics `1.2.6`、Mono Cecil `1.11.4` 和 NUnit 扩展 `1.0.6` 等传递依赖。
+依赖来源与版本核对入口：LitMotion 作者仓库 `annulusgames/LitMotion`，以及 Unity Package Manager 中的 Input System、uGUI、TextMeshPro 和 Test Framework。当前已接入 `com.unity.nuget.newtonsoft-json` `3.2.2`、Input System `1.14.2`、LitMotion `2.0.2`、uGUI `1.0.0`、TextMeshPro `3.0.9` 和 Unity Test Framework `1.1.33`。锁文件当前解析出 Burst `1.8.21`、Collections `1.5.1`、Mathematics `1.2.6`、Mono Cecil `1.11.4` 和 NUnit 扩展 `1.0.6` 等传递依赖。
 
 ## 4. 模块划分
 
